@@ -46,6 +46,8 @@ const FEATURE_LABELS = {
   expendedEnergy: 'Kalorien', heartRate: 'Puls', avgSpeed: 'Tempo', elapsedTime: 'Zeit',
 };
 
+const isWide = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+
 const chartY = (c) => 70 - ((Math.max(50, Math.min(120, c)) - 50) / 70) * 70;
 
 function profileBars(program, minutes, level, height = 30) {
@@ -486,7 +488,7 @@ function screenDetail() {
   const total = planSeconds(plan);
   const sprints = plan.filter((p) => p.type === 'sprint').length;
   const maxRpm = plan.reduce((a, p) => Math.max(a, p.hi), 0);
-  return `
+  const topbar = `
   <div class="topbar">
     <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <span class="label" style="font-size:15px">Programm anpassen</span>
@@ -532,7 +534,7 @@ function screenWorkout() {
     const y2 = 70 - ((p.lo - 50) / 70) * 70;
     return `<rect data-band="${i}" x="${p.start}" y="${y1.toFixed(1)}" width="${Math.max(1, p.seconds - W * 0.004)}" height="${(y2 - y1).toFixed(1)}" fill="${p.color}" opacity="0.35"/>`;
   }).join('');
-  const wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+  const wide = isWide();
   app.classList.toggle('wide', wide);
   return `
   <div class="workout ${wide ? 'wide' : ''}">
@@ -787,13 +789,13 @@ function screenEnd() {
   </div>`;
 }
 
-function rideCard(r, bestByProgram) {
+function rideCard(r, bestByProgram, selected = false) {
   const bars = r.plan.length
     ? r.plan.map((p) => `<span style="flex-grow:${Math.max(1, p.end - p.start)};height:${Math.round(6 + ((((p.lo + p.hi) / 2) - 60) / 55) * 18)}px;background:${p.color}"></span>`).join('')
     : '';
   const best = r.inZonePct != null && r.inZonePct === bestByProgram[r.programId]?.pct && bestByProgram[r.programId].count > 1;
   return `
-    <button class="ride" data-act="open" data-arg="${esc(r.id)}">
+    <button class="ride" data-act="open" data-arg="${esc(r.id)}"${selected ? ' aria-current="true"' : ''}>
       <span class="ride-head">
         <span class="ride-title"><b>${esc(r.title)}</b>${best ? '<span class="pill">Bestwert</span>' : ''}</span>
         <span class="ride-pct num">${r.inZonePct != null ? `<b>${r.inZonePct} %</b><small>im Ziel</small>` : `<b>Ø ${r.avgCadence}</b><small>rpm</small>`}</span>
@@ -813,6 +815,10 @@ function weekStart(ts) {
 
 function screenHistory() {
   const rides = store.rides;
+  const wide = isWide() && rides.length > 0;
+  app.classList.toggle('wide', wide);
+  const sel = rides.find((r) => r.id === state.histSel) || rides[0];
+  if (wide) state.lastRide = sel;
   const now = new Date();
   const month = rides.filter((r) => { const d = new Date(r.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
   const secs = month.reduce((a, r) => a + r.seconds, 0);
@@ -839,16 +845,23 @@ function screenHistory() {
     const l = label(r);
     const head = l !== last ? `<h2 class="group label">${l}</h2>` : '';
     last = l;
-    return head + rideCard(r, bestByProgram);
+    return head + rideCard(r, bestByProgram, wide && r.id === sel?.id);
   }).join('');
 
-  return `
+  const topbar = `
   <div class="topbar">
     <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <h1 class="label" style="font-size:15px">Fahrten</h1>
     <span style="width:44px"></span>
-  </div>
-  ${rides.length ? `
+  </div>`;
+  if (!rides.length) {
+    return `${topbar}
+  <div class="card" style="text-align:center;padding:32px 20px">
+    <b style="display:block;font-size:17px">Noch keine Fahrten</b>
+    <span class="label">Deine erste Fahrt erscheint hier.</span>
+  </div>`;
+  }
+  const monthHero = `
   <div class="hero" style="background:var(--lime);display:flex;justify-content:space-between;align-items:flex-end;min-height:130px">
     <div>
       <div style="font-size:14px;font-weight:600">${new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(now)}</div>
@@ -858,16 +871,24 @@ function screenHistory() {
     <div class="num" style="text-align:right;font-size:14px;font-weight:600;line-height:1.5">
       <div>${fmtTime(secs)} im Sattel</div><div>${de(km)} km</div>${avg != null ? `<div>Ø ${avg} % im Ziel</div>` : ''}
     </div>
-  </div>
-  <div class="rides">${list}</div>` : `
-  <div class="card" style="text-align:center;padding:32px 20px">
-    <b style="display:block;font-size:17px">Noch keine Fahrten</b>
-    <span class="label">Deine erste Fahrt erscheint hier.</span>
-  </div>`}`;
+  </div>`;
+  if (!wide) return `${topbar}${monthHero}<div class="rides">${list}</div>`;
+  const { hero, chart, phases } = summaryParts(sel, true);
+  return `
+  <div class="history wide-hist">
+    <div class="hist-list">${topbar}${monthHero}<div class="rides" id="hist-scroll">${list}</div></div>
+    <div class="hist-detail">
+      ${hero}
+      <div class="hist-mid">${chart}${phases}</div>
+      <div class="row2">
+        <button class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
+        <button class="btn primary" data-act="go" data-arg="home">${icon('check')}Fertig</button>
+      </div>
+    </div>
+  </div>`;
 }
 
-function screenSummary() {
-  const r = state.lastRide;
+function summaryParts(r, wide = false) {
   const total = r.plan.length ? r.plan[r.plan.length - 1].end : Math.max(60, r.seconds);
   const Y = (c) => (120 - ((Math.max(50, Math.min(120, c)) - 50) / 70) * 120).toFixed(1);
   const bands = r.plan.map((p) => `<rect x="${p.start}" y="${Y(p.hi)}" width="${Math.max(1, p.end - p.start - total * 0.003)}" height="${(Y(p.lo) - Y(p.hi)).toFixed(1)}" fill="${p.color}"/>`).join('');
@@ -882,37 +903,39 @@ function screenSummary() {
     row.inZone += st.inZone;
     row.total += st.total;
   });
-  return `
-  <div class="hero" style="background:var(--lime);height:170px;display:flex;flex-direction:column;justify-content:space-between">
+  const metrics = `
+  <div class="metrics num">
+    <div>${icon('gauge', '', 'style="color:var(--muted)"')}<b>${r.avgCadence}</b><small>Ø rpm</small></div>
+    <div>${icon('route', '', 'style="color:var(--muted)"')}<b>${de(r.distance / 1000)}</b><small>km</small></div>
+    <div>${icon('flame', '', 'style="color:var(--muted)"')}<b>${r.kcal}</b><small>kcal</small></div>
+  </div>`;
+  const hero = `
+  <div class="hero sum-hero" style="background:var(--lime);display:flex;flex-direction:column;justify-content:space-between">
     <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600">
       <span>${esc(r.title)} · ${fmtDate(r.date)}</span>
       <span style="display:inline-flex;align-items:center;gap:4px">${icon('clock', 'sm')}${fmtTime(r.seconds)}</span>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:flex-end">
       <div>
-        <div class="num" style="font-size:96px;font-weight:800;line-height:.82;letter-spacing:-.045em">${r.inZonePct ?? r.avgCadence}<span style="font-size:48px">${r.inZonePct != null ? '%' : ''}</span></div>
+        <div class="num sum-pct">${r.inZonePct ?? r.avgCadence}<span>${r.inZonePct != null ? '%' : ''}</span></div>
         <div style="margin-top:6px;font-size:15px;font-weight:600">${r.inZonePct != null ? 'der Zeit im Ziel' : 'Ø rpm'}</div>
       </div>
-      <div style="width:56px;height:56px;border-radius:999px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center">${icon('check', '', 'style="width:28px;height:28px"')}</div>
+      ${wide ? metrics : `<div style="width:56px;height:56px;border-radius:999px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center">${icon('check', '', 'style="width:28px;height:28px"')}</div>`}
     </div>
-  </div>
-  <div class="metrics num">
-    <div>${icon('gauge', '', 'style="color:var(--muted)"')}<b>${r.avgCadence}</b><small>Ø rpm</small></div>
-    <div>${icon('route', '', 'style="color:var(--muted)"')}<b>${de(r.distance / 1000)}</b><small>km</small></div>
-    <div>${icon('flame', '', 'style="color:var(--muted)"')}<b>${r.kcal}</b><small>kcal</small></div>
-  </div>
-  <div class="card">
+  </div>`;
+  const chart = `
+  <div class="card sum-chart">
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span style="display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600">${icon('activity')}Trittfrequenz</span>
       ${r.plan.length ? '<span class="label">Flächen = Ziel</span>' : ''}
     </div>
-    <svg viewBox="0 0 ${total} 120" preserveAspectRatio="none" style="display:block;width:100%;height:96px;margin-top:10px" role="img" aria-label="Trittfrequenz über die Fahrt">
+    <svg viewBox="0 0 ${total} 120" preserveAspectRatio="none" role="img" aria-label="Trittfrequenz über die Fahrt">
       ${bands}
       <polyline fill="none" stroke="#1e2a24" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="${line}"/>
     </svg>
     <div class="ticks num" style="margin-top:6px"><span>0</span><span>${fmtTime(total / 2)}</span><span>${fmtTime(total)}</span></div>
-  </div>
-  ${rows.length ? `<div class="card">
+  </div>`;
+  const phases = rows.length ? `<div class="card sum-phases">
     <div class="label" style="display:flex;justify-content:space-between;padding-bottom:4px"><span>Phase · Ziel rpm</span><span>im Ziel</span></div>
     ${rows.map((x) => {
       const p = x.total ? Math.round((x.inZone / x.total) * 100) : 0;
@@ -921,7 +944,13 @@ function screenSummary() {
         <span style="width:124px;white-space:nowrap">${x.name} <span class="muted">${x.target}</span></span>
         <span class="bar"><i style="width:${p}%;background:${x.color}"></i></span><b style="width:40px;text-align:right">${shown}</b></div>`;
     }).join('')}
-  </div>` : ''}
+  </div>` : '';
+  return { hero, metrics, chart, phases };
+}
+
+function screenSummary() {
+  const { hero, metrics, chart, phases } = summaryParts(state.lastRide);
+  return `${hero}${metrics}${chart}${phases}
   <div class="row2 push">
     <button class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
     <button class="btn primary" data-act="go" data-arg="${state.summaryFrom === 'history' ? 'history' : 'home'}">${icon('check')}Fertig</button>
@@ -993,6 +1022,15 @@ const actions = {
     const r = store.rides.find((x) => x.id === id);
     if (!r) return;
     state.lastRide = r;
+    if (isWide()) {
+      const scroll = document.getElementById('hist-scroll')?.scrollTop ?? 0;
+      state.histSel = id;
+      render();
+      const list = document.getElementById('hist-scroll');
+      if (list) list.scrollTop = scroll;
+      document.querySelector('.ride[aria-current]')?.focus({ preventScroll: true });
+      return;
+    }
     state.summaryFrom = 'history';
     go('summary');
   },
@@ -1018,9 +1056,8 @@ app.addEventListener('change', (e) => {
   document.getElementById('dur')?.focus();
 });
 window.addEventListener('resize', () => {
-  if (state.screen !== 'workout') return;
-  const wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
-  if (wide !== app.classList.contains('wide')) render();
+  if (state.screen !== 'workout' && state.screen !== 'history') return;
+  if (isWide() !== app.classList.contains('wide')) render();
 });
 window.addEventListener('beforeunload', (e) => {
   if (state.ride && !state.ride.finished && state.ride.started) { e.preventDefault(); e.returnValue = ''; }
