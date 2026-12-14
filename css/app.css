@@ -310,3 +310,17 @@ input[type=range] { width: 100%; height: 32px; margin: 6px 0 0; accent-color: va
   box-shadow: 0 8px 24px rgba(30, 42, 36, 0.25);
 }
 .toast[hidden] { display: none; }
+
+/* ---------- version & update ---------- */
+.app-version { margin: 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+.update {
+  position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
+  z-index: 45; width: min(480px, calc(100% - 32px)); padding: 10px 10px 10px 16px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--ink); color: var(--card); font-size: 14px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(30, 42, 36, 0.25);
+}
+.update button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px;
+  background: var(--lime); color: var(--ink); font-weight: 700; cursor: pointer;
+}

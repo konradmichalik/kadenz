@@ -33,7 +33,13 @@ Open `http://localhost:8000/?demo` to use the simulated bike. Pairing a real bik
 
 ## Releasing
 
-Bump `VERSION` in `sw.js` with every change to a cached file. Installed clients only pick up new files when it changes.
+Set a new release number with every change to an app file:
+
+```sh
+scripts/release.sh 11
+```
+
+It updates the `?v=` query on the app files in `index.html`, `js/app.js` and `sw.js`, the service worker cache name and `version.json`. The changed URLs bypass stale caches, and a running app compares itself with `version.json` and offers a reload. Pick a higher number every time; the app shows its number on the connect screen.
 
 ## Submit a pull request
 

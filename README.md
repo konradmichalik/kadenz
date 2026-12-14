@@ -46,6 +46,7 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 - Falls back to `navigator.webble` where `navigator.bluetooth` is missing.
 - Uses `writeValue()` where `writeValueWithResponse()` is missing (Bluefy) and retries `startNotifications()` while the bike is busy. Packets shorter than their flags announce are parsed as far as they go.
 - Treats cadence as 0 when the bike sends nothing for 3 s, so auto-pause also works on bikes that stop notifying when the pedals stand still.
+- Checks `version.json` when it comes back to the foreground and offers a reload when a newer release is online (not during a ride). The running version is shown on the connect screen.
 - Errors never blank the screen: a failing screen shows an error page with a way back, other errors show a short notice and a running ride keeps counting.
 
 > [!NOTE]
