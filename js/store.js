@@ -1,5 +1,6 @@
 // Local persistence: settings and ride history (summaries) in localStorage.
-// The samples of the most recent ride are kept separately for FIT export.
+// Samples of the most recent rides are kept separately for FIT export (about 100 KB per half-hour ride).
+const KEEP_SAMPLES = 5;
 
 const KEY = 'kadenz.v1';
 
@@ -7,7 +8,7 @@ function read() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 }
 function write(data) {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage full or unavailable */ }
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
 }
 
 export const store = {
@@ -23,12 +24,15 @@ export const store = {
   addRide(summary, samples) {
     const data = read();
     data.rides = [summary, ...(data.rides || [])].slice(0, 100);
-    data.lastSamples = { id: summary.id, samples };
-    write(data);
+    const legacy = data.lastSamples ? [data.lastSamples] : [];
+    delete data.lastSamples;
+    let kept = [{ id: summary.id, samples }, ...(data.samples || legacy)].slice(0, KEEP_SAMPLES);
+    // On a full storage, drop the oldest samples first; the summary itself must always survive.
+    while (!write({ ...data, samples: kept }) && kept.length) kept = kept.slice(0, -1);
   },
   samplesFor(id) {
-    const s = read().lastSamples;
-    return s && s.id === id ? s.samples : null;
+    const data = read();
+    return [...(data.samples || []), ...(data.lastSamples ? [data.lastSamples] : [])].find((s) => s.id === id)?.samples ?? null;
   },
   bestInZone(programId, excludeId) {
     return this.rides

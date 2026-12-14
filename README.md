@@ -8,7 +8,7 @@ Indoor cycling apps tend to steer by power or resistance. kadenz. steers by **ca
 - **Adjustable**: 15 to 60 minutes for scalable programs, intensity shifts targets by ±5 rpm.
 - **Live screen**: cadence, target gauge, history chart, speed, distance, calories, plus an animated landscape that follows your cadence.
 - **Hands-free**: auto-pause when you stop pedalling, phase-change beeps, screen wake lock.
-- **After the ride**: time in zone per phase, ride history in `localStorage`, FIT export for Strava, Garmin Connect or intervals.icu.
+- **After the ride**: time in zone per phase, ride history screen (`localStorage`, last 100 rides), FIT export for Strava, Garmin Connect or intervals.icu.
 - **Phone and tablet**: portrait phone layout, landscape tablet layout, installable, offline after the first visit.
 - **Demo mode**: simulated bike, no hardware needed.
 
@@ -46,7 +46,7 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 - Falls back to `navigator.webble` where `navigator.bluetooth` is missing.
 
 > [!NOTE]
-> FIT export works for the most recent ride only; its samples are the only ones stored.
+> FIT export works for the last 5 rides; older rides keep their summary but not their samples.
 
 ## 🧑‍💻 Contributing
 

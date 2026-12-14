@@ -313,6 +313,7 @@ function finishRide() {
   summary.previousBest = store.bestInZone(summary.programId, summary.id);
   store.addRide(summary, ride.samples);
   state.lastRide = summary;
+  state.summaryFrom = null;
   state.ride = null;
   beep(990, 160); setTimeout(() => beep(1320, 260), 180);
   go('end');
@@ -431,7 +432,7 @@ function screenHome() {
   <div class="hero" style="background:var(--lime);height:176px;display:flex;align-items:center;justify-content:space-between">
     <div>
       <h1 style="font-size:30px;line-height:1.02">Welcher<br>Rhythmus<br>heute?</h1>
-      ${last ? `<div style="margin-top:10px;display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:600">${icon('trendingUp', 'sm')}Zuletzt ${last.inZonePct != null ? `${last.inZonePct} % im Ziel` : `Ø ${last.avgCadence} rpm`}</div>` : ''}
+      ${last ? `<button class="last-link" data-act="go" data-arg="history">${icon('trendingUp', 'sm')}Zuletzt ${last.inZonePct != null ? `${last.inZonePct} % im Ziel` : `Ø ${last.avgCadence} rpm`}${icon('chevronRight', 'sm')}</button>` : ''}
     </div>
     ${logo(130, true)}
   </div>
@@ -786,6 +787,85 @@ function screenEnd() {
   </div>`;
 }
 
+function rideCard(r, bestByProgram) {
+  const bars = r.plan.length
+    ? r.plan.map((p) => `<span style="flex-grow:${Math.max(1, p.end - p.start)};height:${Math.round(6 + ((((p.lo + p.hi) / 2) - 60) / 55) * 18)}px;background:${p.color}"></span>`).join('')
+    : '';
+  const best = r.inZonePct != null && r.inZonePct === bestByProgram[r.programId]?.pct && bestByProgram[r.programId].count > 1;
+  return `
+    <button class="ride" data-act="open" data-arg="${esc(r.id)}">
+      <span class="ride-head">
+        <span class="ride-title"><b>${esc(r.title)}</b>${best ? '<span class="pill">Bestwert</span>' : ''}</span>
+        <span class="ride-pct num">${r.inZonePct != null ? `<b>${r.inZonePct} %</b><small>im Ziel</small>` : `<b>Ø ${r.avgCadence}</b><small>rpm</small>`}</span>
+      </span>
+      <span class="label">${fmtDate(r.date)} · ${fmtTime(r.seconds)}</span>
+      ${bars ? `<span class="ride-bars" aria-hidden="true">${bars}</span>` : ''}
+      <span class="ride-stats num"><span>${de(r.distance / 1000)} km</span><span>${r.kcal} kcal</span><span>Ø ${r.avgCadence} rpm</span>${icon('chevronRight', 'sm')}</span>
+    </button>`;
+}
+
+function weekStart(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+function screenHistory() {
+  const rides = store.rides;
+  const now = new Date();
+  const month = rides.filter((r) => { const d = new Date(r.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+  const secs = month.reduce((a, r) => a + r.seconds, 0);
+  const km = month.reduce((a, r) => a + r.distance, 0) / 1000;
+  const scored = month.filter((r) => r.inZonePct != null);
+  const avg = scored.length ? Math.round(scored.reduce((a, r) => a + r.inZonePct, 0) / scored.length) : null;
+  const bestByProgram = {};
+  rides.forEach((r) => {
+    if (r.inZonePct == null) return;
+    const b = bestByProgram[r.programId] ??= { pct: -1, count: 0 };
+    b.pct = Math.max(b.pct, r.inZonePct);
+    b.count += 1;
+  });
+
+  const thisWeek = weekStart(Date.now());
+  const label = (r) => {
+    const w = weekStart(r.date);
+    if (w >= thisWeek) return 'Diese Woche';
+    if (w >= thisWeek - 7 * 86400000) return 'Letzte Woche';
+    return new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(r.date);
+  };
+  let last = null;
+  const list = rides.map((r) => {
+    const l = label(r);
+    const head = l !== last ? `<h2 class="group label">${l}</h2>` : '';
+    last = l;
+    return head + rideCard(r, bestByProgram);
+  }).join('');
+
+  return `
+  <div class="topbar">
+    <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <h1 class="label" style="font-size:15px">Fahrten</h1>
+    <span style="width:44px"></span>
+  </div>
+  ${rides.length ? `
+  <div class="hero" style="background:var(--lime);display:flex;justify-content:space-between;align-items:flex-end;min-height:130px">
+    <div>
+      <div style="font-size:14px;font-weight:600">${new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(now)}</div>
+      <div class="num" style="font-size:48px;font-weight:800;line-height:.95;letter-spacing:-.04em;margin-top:4px">${month.length}</div>
+      <div style="font-size:15px;font-weight:600">${month.length === 1 ? 'Fahrt' : 'Fahrten'}</div>
+    </div>
+    <div class="num" style="text-align:right;font-size:14px;font-weight:600;line-height:1.5">
+      <div>${fmtTime(secs)} im Sattel</div><div>${de(km)} km</div>${avg != null ? `<div>Ø ${avg} % im Ziel</div>` : ''}
+    </div>
+  </div>
+  <div class="rides">${list}</div>` : `
+  <div class="card" style="text-align:center;padding:32px 20px">
+    <b style="display:block;font-size:17px">Noch keine Fahrten</b>
+    <span class="label">Deine erste Fahrt erscheint hier.</span>
+  </div>`}`;
+}
+
 function screenSummary() {
   const r = state.lastRide;
   const total = r.plan.length ? r.plan[r.plan.length - 1].end : Math.max(60, r.seconds);
@@ -844,7 +924,7 @@ function screenSummary() {
   </div>` : ''}
   <div class="row2 push">
     <button class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
-    <button class="btn primary" data-act="go" data-arg="home">${icon('check')}Fertig</button>
+    <button class="btn primary" data-act="go" data-arg="${state.summaryFrom === 'history' ? 'history' : 'home'}">${icon('check')}Fertig</button>
   </div>`;
 }
 
@@ -853,7 +933,7 @@ function render() {
   clearScreen();
   const screens = {
     connect: screenConnect, home: screenHome, modes: screenModes, detail: screenDetail,
-    workout: screenWorkout, end: screenEnd, summary: screenSummary,
+    workout: screenWorkout, end: screenEnd, summary: screenSummary, history: screenHistory,
   };
   if ((state.screen === 'end' || state.screen === 'summary') && !state.lastRide) state.screen = 'home';
   if (state.screen === 'workout' && !state.ride) state.screen = 'home';
@@ -908,6 +988,13 @@ const actions = {
     persist();
     const b = document.getElementById('w-sound');
     if (b) b.innerHTML = icon(state.sound ? 'volume' : 'volumeOff');
+  },
+  open: (id) => {
+    const r = store.rides.find((x) => x.id === id);
+    if (!r) return;
+    state.lastRide = r;
+    state.summaryFrom = 'history';
+    go('summary');
   },
   fit: () => downloadFit(state.lastRide),
 };
