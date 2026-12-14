@@ -9,7 +9,7 @@ Indoor cycling apps tend to steer by power or resistance. kadenz. steers by **ca
 - **Live screen**: cadence, target gauge, history chart, speed, distance, calories, plus an animated landscape that follows your cadence.
 - **Hands-free**: auto-pause when you stop pedalling, phase-change beeps, screen wake lock.
 - **After the ride**: time in zone per phase, ride history screen (`localStorage`, last 100 rides), FIT export for Strava, Garmin Connect or intervals.icu.
-- **Phone and tablet**: portrait phone layout, landscape tablet layout, installable, offline after the first visit.
+- **Phone and tablet**: portrait phone layout, landscape tablet layout (history as list and detail side by side), installable, offline after the first visit.
 - **Demo mode**: simulated bike, no hardware needed.
 
 ## 🔥 Installation

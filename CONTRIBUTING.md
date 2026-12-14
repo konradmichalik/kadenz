@@ -26,7 +26,7 @@ Open `http://localhost:8000/?demo` to use the simulated bike. Pairing a real bik
 | `js/programs.js` | Phase types, programs, duration and intensity scaling |
 | `js/scene.js` | Animated landscape and cyclist |
 | `js/fit.js` | FIT encoder |
-| `js/store.js` | Settings and ride history in `localStorage` |
+| `js/store.js` | Settings, ride history and the samples of the last 5 rides in `localStorage` |
 | `js/icons.js` | Tabler icons and logo |
 | `css/app.css` | Styles for phone and tablet |
 | `sw.js` | Offline cache |
