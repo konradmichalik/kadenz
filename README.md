@@ -44,8 +44,8 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 - Falls back to `navigator.webble` where `navigator.bluetooth` is missing.
 
 > [!NOTE]
-> FIT export works for the most recent ride only; its samples are the only ones stored. The font is loaded from Google Fonts on the first visit and cached afterwards.
+> FIT export works for the most recent ride only; its samples are the only ones stored.
 
 ## 💎 Credits
 
-Icons: [Tabler Icons](https://tabler.io/icons) (MIT). Font: Bricolage Grotesque (OFL).
+Icons: [Tabler Icons](https://tabler.io/icons) (MIT). Font: Bricolage Grotesque, self-hosted in `fonts/` ([OFL](fonts/OFL.txt)).
