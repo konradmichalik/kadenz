@@ -1,9 +1,9 @@
 // Offline support: precache the app shell, cache app files as they are fetched.
-const VERSION = 'kadenz-v10';
+const VERSION = 'kadenz-v11';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css?v=10',
-  './js/app.js?v=10', './js/ftms.js?v=10', './js/programs.js?v=10', './js/scene.js?v=10',
-  './js/icons.js?v=10', './js/fit.js?v=10', './js/store.js?v=10',
+  './', './index.html', './manifest.webmanifest', './css/app.css?v=11',
+  './js/app.js?v=11', './js/ftms.js?v=11', './js/programs.js?v=11', './js/scene.js?v=11',
+  './js/icons.js?v=11', './js/fit.js?v=11', './js/store.js?v=11',
   './fonts/bricolage-grotesque-latin.woff2', './fonts/bricolage-grotesque-latin-ext.woff2',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];

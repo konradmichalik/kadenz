@@ -324,3 +324,17 @@ input[type=range] { width: 100%; height: 32px; margin: 6px 0 0; accent-color: va
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px;
   background: var(--lime); color: var(--ink); font-weight: 700; cursor: pointer;
 }
+
+/* diagnostics */
+.diag { display: flex; flex-direction: column; gap: 10px; }
+.diag-row { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.35; cursor: pointer; }
+.diag-row input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--ink); flex: none; }
+.diag-row .label { font-size: 13px; }
+.log-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.log-tile { background: var(--card); border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+.log-tile b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.log {
+  margin: 0; background: var(--ink); color: #e8efe9; border-radius: 16px; padding: 12px;
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all;
+  max-height: 46vh; overflow: auto; user-select: text; -webkit-user-select: text;
+}

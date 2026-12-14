@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=10';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=10';
-import { createScene, SCENES, sceneFor } from './scene.js?v=10';
-import { icon, logo } from './icons.js?v=10';
-import { encodeFit } from './fit.js?v=10';
-import { store } from './store.js?v=10';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=11';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=11';
+import { createScene, SCENES, sceneFor } from './scene.js?v=11';
+import { icon, logo } from './icons.js?v=11';
+import { encodeFit } from './fit.js?v=11';
+import { store } from './store.js?v=11';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -134,6 +134,7 @@ function profileBars(program, minutes, level, height = 30) {
 function clearScreen() {
   while (scenes.length) scenes.pop().destroy();
   closeOverlay();
+  clearInterval(state.logTimer);
   app.classList.remove('wide');
 }
 
@@ -202,7 +203,8 @@ document.addEventListener('visibilitychange', () => {
 // ---------- bike ----------
 async function connectBike(demo = false) {
   if (state.bike) { state.bike.disconnect(); state.bike = null; }
-  const bike = demo ? new SimulatedBike() : new FtmsBike();
+  const bike = demo ? new SimulatedBike() : new FtmsBike({ diagnostics: !!store.settings.diagnostics });
+  state.cad = { value: 0, at: 0, gaps: [] };
   state.bikeStatus = 'connecting';
   state.error = '';
   render();
@@ -223,21 +225,49 @@ async function connectBike(demo = false) {
   if (state.screen === 'connect' || state.screen === 'workout') render();
 }
 
-// Many bikes stop sending notifications when the pedals stand still. Without
-// fresh data the last cadence would stay on screen and auto-pause never kicks in.
-const STALE_MS = 3000;
-const hasFreshData = () => !!state.bike && Date.now() - (state.dataAt || 0) < STALE_MS;
-const liveCadence = () => (hasFreshData() ? Math.round(state.data.cadence ?? 0) : 0);
-const liveSpeed = (cad) => (hasFreshData() ? state.data.speed ?? cad * 0.3 : 0);
+// Cadence is held between packets. Bikes differ a lot here: some notify every
+// second, others (like the MERACH S26S seen through Bluefy) only every few
+// seconds, or send cadence 0 / no cadence in between. So the last cadence > 0 is
+// kept for a window that adapts to how often the bike actually reports one:
+// 2.5 × the typical gap, at least 4 s, at most 20 s (20 s until the first gap is
+// known). Only after that window
+// without any cadence > 0 does the app treat the rider as standing still.
+const HOLD_MIN_MS = 4000;
+const HOLD_MAX_MS = 20000;
+const median = (xs) => { const v = [...xs].sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+function holdWindow() {
+  const gaps = state.cad?.gaps || [];
+  // Until the rhythm is known (right after connecting), be generous instead of pausing early.
+  if (!gaps.length) return HOLD_MAX_MS;
+  const typical = Math.max(median(gaps), state.bike?.typicalInterval?.() || 1000);
+  return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, typical * 2.5));
+}
+const hasLiveCadence = () => !!state.bike && !!state.cad?.at && Date.now() - state.cad.at < holdWindow();
+const liveCadence = () => (hasLiveCadence() ? Math.round(state.cad.value) : 0);
+const liveSpeed = (cad) => {
+  if (!hasLiveCadence()) return 0;
+  const sp = state.data.speed;
+  return sp > 0 ? sp : cad * 0.3;
+};
 
 function onData(d) {
   state.data = { ...state.data, ...d };
   state.dataAt = Date.now();
+  if (Number.isFinite(d.cadence) && d.cadence > 0) {
+    const now = Date.now();
+    const c = state.cad || (state.cad = { value: 0, at: 0, gaps: [] });
+    // Gaps over 30 s are breaks, not the bike's reporting rhythm.
+    if (c.at && now - c.at < 30000) { c.gaps.push(now - c.at); if (c.gaps.length > 12) c.gaps.shift(); }
+    c.value = d.cadence;
+    c.at = now;
+  }
+  if (state.screen === 'log') updateLog();
 }
 
 function onDisconnect() {
   state.bikeStatus = 'idle';
   state.data = {};
+  state.cad = { value: 0, at: 0, gaps: [] };
   if (state.ride && !state.ride.finished) {
     state.ride.lost = true;
     announce('Verbindung zum Rad verloren');
@@ -317,8 +347,9 @@ function step() {
   if (ride.paused && !ride.auto) { ride.pauseSeconds++; updatePauseOverlay(); return; }
 
   if (cad <= 0) {
+    // liveCadence() already waited out the hold window, so two more seconds are enough.
     ride.idle++;
-    if (ride.idle >= 3 && !ride.paused) { ride.paused = true; ride.auto = true; ride.pauseSeconds = 0; openPause(); }
+    if (ride.idle >= 2 && !ride.paused) { ride.paused = true; ride.auto = true; ride.pauseSeconds = 0; openPause(); }
     if (ride.paused) { ride.pauseSeconds++; updatePauseOverlay(); return; }
   } else {
     ride.idle = 0;
@@ -509,6 +540,11 @@ function screenConnect() {
     <span>${icon('bike', '', 'style="color:var(--muted)"')}Kurz antreten, dann wacht das Rad auf</span>
     <span>${icon('appOff', '', 'style="color:var(--muted)"')}Merach-App schließen – nur eine Verbindung</span>
     <span>${icon('world', '', 'style="color:var(--muted)"')}iPhone: Safari + WebBLE oder Bluefy</span>
+  </div>
+  <div class="card diag">
+    <label class="diag-row"><input type="checkbox" data-act="diagnostics" ${store.settings.diagnostics ? 'checked' : ''}>
+      <span><b>Diagnose-Modus</b><br><span class="label">Schreibt beim nächsten Verbinden alle Bluetooth-Pakete mit – auch die Merach-eigenen Kanäle.</span></span></label>
+    <button class="link-btn" data-act="go" data-arg="log">${icon('activity', 'sm')}Bluetooth-Protokoll ansehen</button>
   </div>
   <p class="app-version">Version ${esc(APP_VERSION)}</p>
   <div class="push">
@@ -1054,12 +1090,68 @@ function screenSummary() {
   </div>`;
 }
 
+// ---------- bluetooth log ----------
+function logText() {
+  const b = state.bike;
+  if (!b?.log) return 'Kein Rad verbunden.';
+  const head = [
+    `kadenz ${APP_VERSION} · ${navigator.userAgent}`,
+    `Gerät: ${b.name || '?'}${b.firmware ? ` · Firmware ${b.firmware}` : ''} · Diagnose ${b.diagnostics ? 'an' : 'aus'}`,
+    `Trittfrequenz gehalten für ${(holdWindow() / 1000).toFixed(1)} s · typischer Abstand Trittfrequenz > 0: ${median(state.cad?.gaps || [])} ms`,
+  ].join('\n');
+  return b.log.text(head);
+}
+
+function logStats() {
+  const b = state.bike;
+  if (!b?.log) return '';
+  const st = b.log.stats['2AD2'] || b.log.stats.SIM;
+  const age = state.cad?.at ? ((Date.now() - state.cad.at) / 1000).toFixed(1) : '–';
+  const tile = (label, value) => `<div class="log-tile"><span class="label">${label}</span><b>${value}</b></div>`;
+  return [
+    tile('Pakete', st ? st.count : 0),
+    tile('Ø Abstand', st ? `${b.log.interval(st === b.log.stats.SIM ? 'SIM' : '2AD2')} ms` : '–'),
+    tile('Trittfrequenz', `${liveCadence()} rpm`),
+    tile('Letzte rpm > 0', `vor ${age} s`),
+  ].join('');
+}
+
+function updateLog() {
+  const now = Date.now();
+  if (now - (state.logDrawn || 0) < 500) return;
+  state.logDrawn = now;
+  const stats = document.getElementById('log-stats');
+  const pre = document.getElementById('log-text');
+  if (stats) stats.innerHTML = logStats();
+  if (pre && !getSelection()?.toString()) {
+    const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
+    pre.textContent = logText().split('\n').slice(-80).join('\n');
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  }
+}
+
+function screenLog() {
+  return `
+  <div class="topbar">
+    <button class="icon-btn" data-act="go" data-arg="connect" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <span style="font-weight:800;font-size:18px">Bluetooth-Protokoll</span>
+    <span style="width:44px"></span>
+  </div>
+  <div class="log-stats" id="log-stats">${logStats()}</div>
+  <p class="label" style="font-size:14px;line-height:1.4;margin:0">Tritt gleichmäßig ca. eine Minute und tippe dann auf „Teilen“. Die letzten 80 Zeilen stehen hier, beim Teilen geht das ganze Protokoll mit.</p>
+  <pre class="log" id="log-text">${esc(logText().split('\n').slice(-80).join('\n'))}</pre>
+  <div class="push">
+    <button class="btn primary cta" data-act="copyLog" style="width:100%">${icon('download')}Protokoll teilen</button>
+  </div>`;
+}
+
 // ---------- render & events ----------
 function render() {
   clearScreen();
   const screens = {
     connect: screenConnect, home: screenHome, modes: screenModes, detail: screenDetail,
     workout: screenWorkout, end: screenEnd, summary: screenSummary, history: screenHistory,
+    log: screenLog,
   };
   if ((state.screen === 'end' || state.screen === 'summary') && !state.lastRide) state.screen = 'home';
   if (state.screen === 'workout' && !state.ride) state.screen = 'home';
@@ -1082,6 +1174,7 @@ function render() {
 }
 
 function mountScreen() {
+  if (state.screen === 'log') state.logTimer = setInterval(updateLog, 1000);
   if (state.screen === 'workout') {
     mountScene(document.getElementById('w-scene'), { rider: 'zufall', rpm: 0, label: true });
     document.getElementById('w-scene').style.cssText = 'position:absolute;inset:0';
@@ -1097,6 +1190,21 @@ function mountScreen() {
 
 const actions = {
   go: (arg) => go(arg),
+  diagnostics: (_arg, el) => {
+    store.saveSettings({ diagnostics: !!el.checked });
+    announce(store.settings.diagnostics ? 'Diagnose-Modus an – bitte neu verbinden' : 'Diagnose-Modus aus');
+  },
+  copyLog: async () => {
+    const text = logText();
+    try {
+      if (navigator.share) await navigator.share({ title: 'kadenz Bluetooth-Protokoll', text });
+      else { await navigator.clipboard.writeText(text); announce('Protokoll kopiert'); }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      const pre = document.getElementById('log-text');
+      if (pre) { getSelection().selectAllChildren(pre); announce('Text markiert – bitte manuell kopieren'); }
+    }
+  },
   connect: () => connectBike(false),
   demo: () => connectBike(true),
   disconnect: () => { state.bike?.disconnect(); state.bike = null; state.bikeStatus = 'idle'; render(); },

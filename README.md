@@ -45,7 +45,8 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 - Never sets resistance. The S26S has a manual knob, so the app only reads.
 - Falls back to `navigator.webble` where `navigator.bluetooth` is missing.
 - Uses `writeValue()` where `writeValueWithResponse()` is missing (Bluefy) and retries `startNotifications()` while the bike is busy. Packets shorter than their flags announce are parsed as far as they go.
-- Treats cadence as 0 when the bike sends nothing for 3 s, so auto-pause also works on bikes that stop notifying when the pedals stand still.
+- Holds the last cadence between packets. The hold window adapts to how often the bike reports a cadence above 0 (2.5 × the typical gap, 4–20 s), so bikes that report only every few seconds, or send cadence 0 in between, don't fall into auto-pause. After the window without cadence the rider counts as stopped and the ride pauses 2 s later.
+- Diagnostics mode (connect screen): logs every Indoor Bike Data packet with timestamps and, when switched on, also subscribes to the other FTMS characteristics and the vendor services FFF0/F8C0. The log can be shared or copied from the "Bluetooth-Protokoll" screen.
 - Checks `version.json` when it comes back to the foreground and offers a reload when a newer release is online (not during a ride). The running version is shown on the connect screen.
 - Errors never blank the screen: a failing screen shows an error page with a way back, other errors show a short notice and a running ride keeps counting.
 
