@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=11';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=11';
-import { createScene, SCENES, sceneFor } from './scene.js?v=11';
-import { icon, logo } from './icons.js?v=11';
-import { encodeFit } from './fit.js?v=11';
-import { store } from './store.js?v=11';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=12';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=12';
+import { createScene, SCENES, sceneFor } from './scene.js?v=12';
+import { icon, logo } from './icons.js?v=12';
+import { encodeFit } from './fit.js?v=12';
+import { store } from './store.js?v=12';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -260,6 +260,9 @@ function onData(d) {
     if (c.at && now - c.at < 30000) { c.gaps.push(now - c.at); if (c.gaps.length > 12) c.gaps.shift(); }
     c.value = d.cadence;
     c.at = now;
+  } else if (d.exact && d.cadence === 0 && state.cad) {
+    // Counted crank turns are reliable: no turn means standing still, no need to wait.
+    state.cad.at = 0;
   }
   if (state.screen === 'log') updateLog();
 }
@@ -1096,6 +1099,7 @@ function logText() {
   if (!b?.log) return 'Kein Rad verbunden.';
   const head = [
     `kadenz ${APP_VERSION} · ${navigator.userAgent}`,
+    `Trittfrequenz-Quelle: ${b.merachActive?.() ? 'MERACH-Kurbelzähler (FFF1)' : 'FTMS (2AD2)'}`,
     `Gerät: ${b.name || '?'}${b.firmware ? ` · Firmware ${b.firmware}` : ''} · Diagnose ${b.diagnostics ? 'an' : 'aus'}`,
     `Trittfrequenz gehalten für ${(holdWindow() / 1000).toFixed(1)} s · typischer Abstand Trittfrequenz > 0: ${median(state.cad?.gaps || [])} ms`,
   ].join('\n');
