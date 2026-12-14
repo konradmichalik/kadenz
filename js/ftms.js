@@ -18,34 +18,60 @@ export function bluetoothApi() {
   return navigator.bluetooth || navigator.webble || null;
 }
 
+// Indoor Bike Data fields in flag order: [flag bit, size in bytes, reader].
+// Bit 0 "More Data" is inverted: 0 means instantaneous speed is present.
+const BIKE_FIELDS = [
+  [0x0001, 2, (dv, o) => ({ speed: dv.getUint16(o, true) / 100 }), true],
+  [0x0002, 2, (dv, o) => ({ avgSpeed: dv.getUint16(o, true) / 100 })],
+  [0x0004, 2, (dv, o) => ({ cadence: dv.getUint16(o, true) / 2 })],
+  [0x0008, 2, (dv, o) => ({ avgCadence: dv.getUint16(o, true) / 2 })],
+  [0x0010, 3, (dv, o) => ({ distance: dv.getUint16(o, true) + (dv.getUint8(o + 2) << 16) })],
+  [0x0020, 2, (dv, o) => ({ resistance: dv.getInt16(o, true) })],
+  [0x0040, 2, (dv, o) => ({ power: dv.getInt16(o, true) })],
+  [0x0080, 2, (dv, o) => ({ avgPower: dv.getInt16(o, true) })],
+  [0x0100, 5, (dv, o) => ({ kcal: dv.getUint16(o, true), kcalPerHour: dv.getUint16(o + 2, true), kcalPerMinute: dv.getUint8(o + 4) })],
+  [0x0200, 1, (dv, o) => ({ heartRate: dv.getUint8(o) })],
+  [0x0400, 1, (dv, o) => ({ met: dv.getUint8(o) / 10 })],
+  [0x0800, 2, (dv, o) => ({ elapsed: dv.getUint16(o, true) })],
+  [0x1000, 2, (dv, o) => ({ remaining: dv.getUint16(o, true) })],
+];
+
 /**
  * Parse an FTMS Indoor Bike Data notification (0x2AD2).
- * Returns only the fields the flags say are present.
+ * Returns only the fields the flags say are present. A packet that is shorter
+ * than its flags announce never throws: the fields that fit are returned and
+ * `truncated` is set.
  */
 export function parseIndoorBikeData(dv) {
+  if (!dv || dv.byteLength < 2) return { flags: 0, truncated: true };
   const flags = dv.getUint16(0, true);
   let o = 2;
   const out = { flags };
-  // Bit 0 "More Data" is inverted: 0 means instantaneous speed is present.
-  if (!(flags & 0x0001)) { out.speed = dv.getUint16(o, true) / 100; o += 2; }
-  if (flags & 0x0002) { out.avgSpeed = dv.getUint16(o, true) / 100; o += 2; }
-  if (flags & 0x0004) { out.cadence = dv.getUint16(o, true) / 2; o += 2; }
-  if (flags & 0x0008) { out.avgCadence = dv.getUint16(o, true) / 2; o += 2; }
-  if (flags & 0x0010) { out.distance = dv.getUint16(o, true) + (dv.getUint8(o + 2) << 16); o += 3; }
-  if (flags & 0x0020) { out.resistance = dv.getInt16(o, true); o += 2; }
-  if (flags & 0x0040) { out.power = dv.getInt16(o, true); o += 2; }
-  if (flags & 0x0080) { out.avgPower = dv.getInt16(o, true); o += 2; }
-  if (flags & 0x0100) {
-    out.kcal = dv.getUint16(o, true);
-    out.kcalPerHour = dv.getUint16(o + 2, true);
-    out.kcalPerMinute = dv.getUint8(o + 4);
-    o += 5;
+  for (const [bit, size, read, inverted] of BIKE_FIELDS) {
+    const present = inverted ? !(flags & bit) : !!(flags & bit);
+    if (!present) continue;
+    if (o + size > dv.byteLength) { out.truncated = true; break; }
+    Object.assign(out, read(dv, o));
+    o += size;
   }
-  if (flags & 0x0200) { out.heartRate = dv.getUint8(o); o += 1; }
-  if (flags & 0x0400) { out.met = dv.getUint8(o) / 10; o += 1; }
-  if (flags & 0x0800) { out.elapsed = dv.getUint16(o, true); o += 2; }
-  if (flags & 0x1000) { out.remaining = dv.getUint16(o, true); o += 2; }
   return out;
+}
+
+/** Write to a characteristic; Bluefy and older engines only know writeValue(). */
+export function writeCharacteristic(ch, bytes) {
+  if (typeof ch.writeValueWithResponse === 'function') return ch.writeValueWithResponse(bytes);
+  return ch.writeValue(bytes);
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Retry a GATT operation a few times: some stacks report "busy" right after connecting. */
+async function withRetry(fn, attempts = 3, delay = 250) {
+  let last;
+  for (let i = 0; i < attempts; i++) {
+    try { return await fn(); } catch (err) { last = err; await wait(delay * (i + 1)); }
+  }
+  throw last;
 }
 
 const FEATURE_NAMES = [
@@ -56,6 +82,7 @@ const FEATURE_NAMES = [
 
 /** Parse the Fitness Machine Feature characteristic (0x2ACC). */
 export function parseFeatures(dv) {
+  if (!dv || dv.byteLength < 4) return [];
   const bits = dv.getUint32(0, true);
   return FEATURE_NAMES.filter((_, i) => bits & (1 << i));
 }
@@ -98,17 +125,26 @@ export class FtmsBike extends EventTarget {
 
     const data = await svc.getCharacteristic(CHAR.indoorBikeData);
     data.addEventListener('characteristicvaluechanged', (e) => {
-      this.dispatchEvent(new CustomEvent('data', { detail: parseIndoorBikeData(e.target.value) }));
+      // A broken packet must never stop the stream: skip it and wait for the next one.
+      try {
+        const value = e.target?.value;
+        if (!value) return;
+        this.dispatchEvent(new CustomEvent('data', { detail: parseIndoorBikeData(value) }));
+      } catch (err) {
+        console.warn('kadenz: skipped Indoor Bike Data packet', err);
+      }
     });
-    await data.startNotifications();
+    await withRetry(() => data.startNotifications());
 
     // Some bikes only stream after "Request Control" + "Start". Failures are harmless.
     try {
       const cp = await svc.getCharacteristic(CHAR.controlPoint);
-      await cp.startNotifications();
-      await cp.writeValueWithResponse(new Uint8Array([0x00]));
-      await cp.writeValueWithResponse(new Uint8Array([0x07]));
-    } catch { /* optional */ }
+      await withRetry(() => cp.startNotifications());
+      await writeCharacteristic(cp, new Uint8Array([0x00]));
+      await writeCharacteristic(cp, new Uint8Array([0x07]));
+    } catch (err) {
+      console.info('kadenz: control point not used', err);
+    }
   }
 
   disconnect() {

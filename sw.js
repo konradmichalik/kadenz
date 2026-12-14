@@ -1,5 +1,5 @@
 // Offline support: precache the app shell, cache app files as they are fetched.
-const VERSION = 'kadenz-v8';
+const VERSION = 'kadenz-v9';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/ftms.js', './js/programs.js', './js/scene.js', './js/icons.js', './js/fit.js', './js/store.js',
@@ -26,7 +26,8 @@ self.addEventListener('fetch', (e) => {
   // App files: network first so updates arrive, cache as fallback offline.
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(e.request)
+      // no-cache: revalidate with the server so a new release is not hidden by the HTTP cache.
+      fetch(e.request, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
           return res;
