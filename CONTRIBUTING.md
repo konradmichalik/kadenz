@@ -1,0 +1,40 @@
+# Contributing
+
+## Requirements
+
+- Python 3 (or any static file server)
+- Chrome or Edge for Web Bluetooth. Other browsers can run the demo mode.
+
+There is no build step, no dependency install and no test suite.
+
+## Preparation
+
+```sh
+git clone https://github.com/konradmichalik/kadenz.git
+cd kadenz
+python3 -m http.server 8000
+```
+
+Open `http://localhost:8000/?demo` to use the simulated bike. Pairing a real bike needs `localhost` or HTTPS.
+
+## Project structure
+
+| Path | Holds |
+| --- | --- |
+| `js/app.js` | Screens, ride loop, events |
+| `js/ftms.js` | FTMS parser, real and simulated bike |
+| `js/programs.js` | Phase types, programs, duration and intensity scaling |
+| `js/scene.js` | Animated landscape and cyclist |
+| `js/fit.js` | FIT encoder |
+| `js/store.js` | Settings and ride history in `localStorage` |
+| `js/icons.js` | Tabler icons and logo |
+| `css/app.css` | Styles for phone and tablet |
+| `sw.js` | Offline cache |
+
+## Releasing
+
+Bump `VERSION` in `sw.js` with every change to a cached file. Installed clients only pick up new files when it changes.
+
+## Submit a pull request
+
+Branch from `main` and use `<type>: <description>` commit messages (`feat`, `fix`, `refactor`, `docs`, `chore`). When behaviour changes, update the affected documentation in the same pull request.

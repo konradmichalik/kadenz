@@ -46,6 +46,10 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 > [!NOTE]
 > FIT export works for the most recent ride only; its samples are the only ones stored.
 
+## 🧑‍💻 Contributing
+
+Please have a look at [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## 💎 Credits
 
 Icons: [Tabler Icons](https://tabler.io/icons) (MIT). Font: Bricolage Grotesque, self-hosted in `fonts/` ([OFL](fonts/OFL.txt)).
