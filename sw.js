@@ -26,7 +26,8 @@ self.addEventListener('fetch', (e) => {
   // App files: network first so updates arrive, cache as fallback offline.
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(e.request)
+      // no-cache: revalidate with the server so a new release is not hidden by the HTTP cache.
+      fetch(e.request, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
           return res;

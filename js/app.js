@@ -184,8 +184,16 @@ async function connectBike(demo = false) {
   if (state.screen === 'connect' || state.screen === 'workout') render();
 }
 
+// Many bikes stop sending notifications when the pedals stand still. Without
+// fresh data the last cadence would stay on screen and auto-pause never kicks in.
+const STALE_MS = 3000;
+const hasFreshData = () => !!state.bike && Date.now() - (state.dataAt || 0) < STALE_MS;
+const liveCadence = () => (hasFreshData() ? Math.round(state.data.cadence ?? 0) : 0);
+const liveSpeed = (cad) => (hasFreshData() ? state.data.speed ?? cad * 0.3 : 0);
+
 function onData(d) {
   state.data = { ...state.data, ...d };
+  state.dataAt = Date.now();
 }
 
 function onDisconnect() {
@@ -253,7 +261,7 @@ function step() {
   const ride = state.ride;
   if (!ride || ride.finished) return;
   const d = state.data;
-  const cad = state.bike ? Math.round(d.cadence ?? 0) : 0;
+  const cad = liveCadence();
   const phase = currentPhase(ride);
 
   if (state.bike instanceof SimulatedBike) {
@@ -280,7 +288,7 @@ function step() {
 
   // advance one moving second
   ride.t++;
-  const speed = d.speed ?? cad * 0.3;
+  const speed = liveSpeed(cad);
   if (d.distance != null) {
     if (ride.distBase == null || d.distance < ride.distBase) ride.distBase = d.distance - ride.distance;
     ride.distance = d.distance - ride.distBase;
@@ -649,7 +657,7 @@ function updateWorkout() {
   if (!ride || state.screen !== 'workout') return;
   const $ = (id) => document.getElementById(id);
   const free = !ride.plan.length;
-  const cad = state.bike ? Math.round(state.data.cadence ?? 0) : 0;
+  const cad = liveCadence();
   const phase = currentPhase(ride);
   const i = phase ? ride.plan.indexOf(phase) : -1;
   const next = i >= 0 ? ride.plan[i + 1] : null;
@@ -691,7 +699,7 @@ function updateWorkout() {
   else hint = `${icon('down', 'sm')} etwas ruhiger`;
   $('w-hint').innerHTML = hint;
 
-  const speed = state.data.speed ?? cad * 0.3;
+  const speed = liveSpeed(cad);
   $('w-speed').textContent = de(ride.paused || !ride.started ? 0 : speed);
   $('w-dist').textContent = de(ride.distance / 1000, 2);
   $('w-kcal').textContent = Math.round(ride.kcal);
