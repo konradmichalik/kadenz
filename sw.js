@@ -1,8 +1,9 @@
 // Offline support: precache the app shell, cache app files as they are fetched.
-const VERSION = 'kadenz-v9';
+const VERSION = 'kadenz-v10';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/ftms.js', './js/programs.js', './js/scene.js', './js/icons.js', './js/fit.js', './js/store.js',
+  './', './index.html', './manifest.webmanifest', './css/app.css?v=10',
+  './js/app.js?v=10', './js/ftms.js?v=10', './js/programs.js?v=10', './js/scene.js?v=10',
+  './js/icons.js?v=10', './js/fit.js?v=10', './js/store.js?v=10',
   './fonts/bricolage-grotesque-latin.woff2', './fonts/bricolage-grotesque-latin-ext.woff2',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
@@ -23,6 +24,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
 
+  // The release check must always reach the network.
+  if (url.pathname.endsWith('/version.json')) return;
+
   // App files: network first so updates arrive, cache as fallback offline.
   if (url.origin === location.origin) {
     e.respondWith(
@@ -32,7 +36,7 @@ self.addEventListener('fetch', (e) => {
           if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
           return res;
         })
-        .catch(() => caches.match(e.request).then((hit) => hit || caches.match('./index.html'))),
+        .catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html'))),
     );
   }
 });

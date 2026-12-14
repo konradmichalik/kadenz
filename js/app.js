@@ -1,11 +1,13 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js';
-import { createScene, SCENES, sceneFor } from './scene.js';
-import { icon, logo } from './icons.js';
-import { encodeFit } from './fit.js';
-import { store } from './store.js';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=10';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=10';
+import { createScene, SCENES, sceneFor } from './scene.js?v=10';
+import { icon, logo } from './icons.js?v=10';
+import { encodeFit } from './fit.js?v=10';
+import { store } from './store.js?v=10';
 
 const app = document.getElementById('app');
+// Release number, taken from the ?v= query index.html loads this file with.
+const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev';
 const settings = store.settings;
 
 const state = {
@@ -62,7 +64,7 @@ function errorScreen(err) {
     <h1 style="font-size:30px;line-height:1.05">Hier ist etwas schiefgelaufen</h1>
     <p style="margin:8px 0 0;font-size:15px;font-weight:600;line-height:1.35">${riding ? 'Dein Training läuft im Hintergrund weiter. ' : ''}Versuch es noch einmal oder lade die App neu.</p>
   </div>
-  <div class="card"><span class="label">Fehler</span><p style="margin:4px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere">${esc(err?.message || err)}</p></div>
+  <div class="card"><span class="label">Fehler · Version ${esc(APP_VERSION)}</span><p style="margin:4px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere">${esc(err?.message || err)}</p></div>
   <div class="push" style="display:flex;flex-direction:column;gap:10px">
     ${riding ? `<button class="btn primary cta" data-act="go" data-arg="workout">${icon('bike')}Zurück zum Training</button>` : `<button class="btn primary cta" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>`}
     <button class="btn" data-act="reload">${icon('refresh')}App neu laden</button>
@@ -71,6 +73,41 @@ function errorScreen(err) {
 
 window.addEventListener('error', (e) => reportError(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+
+// ---------- updates ----------
+// Bluefy and other in-app browsers keep a page alive for days and may serve old
+// files. Compare the running release with version.json and offer a reload.
+let updateShown = false;
+let pendingUpdate = null;
+
+async function checkForUpdate() {
+  if (APP_VERSION === 'dev' || updateShown) return;
+  try {
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const { version } = await res.json();
+    if (version && String(version) !== APP_VERSION) showUpdate(String(version));
+  } catch { /* offline or no version file: keep running */ }
+}
+
+function showUpdate(version) {
+  // Never interrupt a ride; offer the update once it is over.
+  if (state.ride && !state.ride.finished) { pendingUpdate = version; return; }
+  updateShown = true;
+  const el = document.createElement('div');
+  el.className = 'update';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span>Neue Version ${esc(version)} verfügbar</span><button type="button">${icon('refresh', 'sm')}Neu laden</button>`;
+  el.querySelector('button').addEventListener('click', hardReload);
+  document.body.appendChild(el);
+}
+
+// Reload with a fresh URL so no cache layer can hand back the old index.html.
+function hardReload() {
+  const url = new URL(location.href);
+  url.searchParams.set('r', Date.now().toString(36));
+  location.replace(url.toString());
+}
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -157,7 +194,9 @@ async function keepAwake(on) {
   } catch { /* not supported or denied */ }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && state.ride && !state.ride.finished) keepAwake(true);
+  if (document.visibilityState !== 'visible') return;
+  if (state.ride && !state.ride.finished) keepAwake(true);
+  else checkForUpdate();
 });
 
 // ---------- bike ----------
@@ -375,6 +414,7 @@ function finishRide() {
   state.ride = null;
   beep(990, 160); setTimeout(() => beep(1320, 260), 180);
   go('end');
+  if (pendingUpdate) showUpdate(pendingUpdate);
 }
 
 function downloadFit(summary) {
@@ -470,6 +510,7 @@ function screenConnect() {
     <span>${icon('appOff', '', 'style="color:var(--muted)"')}Merach-App schließen – nur eine Verbindung</span>
     <span>${icon('world', '', 'style="color:var(--muted)"')}iPhone: Safari + WebBLE oder Bluefy</span>
   </div>
+  <p class="app-version">Version ${esc(APP_VERSION)}</p>
   <div class="push">
     ${connected
       ? `<button class="btn primary cta" data-act="go" data-arg="home" style="width:100%">Weiter zu den Programmen ${icon('arrowRight')}</button>`
@@ -1146,6 +1187,8 @@ window.addEventListener('beforeunload', (e) => {
 // Demo shortcut: ?demo connects the simulator right away.
 if (new URLSearchParams(location.search).has('demo')) connectBike(true).then(() => go('home'));
 else render();
+
+setTimeout(checkForUpdate, 1500);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
