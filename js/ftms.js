@@ -93,6 +93,80 @@ export function parseFeatures(dv) {
 // to services that are listed when the device is requested.
 const VENDOR_SERVICES = [uuid(0xfff0), uuid(0xf8c0)];
 
+const MERACH_DATA = uuid(0xfff1);
+
+/**
+ * MERACH vendor frames on FFF1 (reverse-engineered from an S26S, firmware 4.0.1.3):
+ *   02 42 <state> <speed u16 /100> <resistance> <cadence u16> <?> <power u16 /10> <? u16> <xor> 03
+ *   02 43 01 <seconds u16> <? u16> <distance? u16> <revolutions u16> <xor> 03
+ * <xor> is the XOR of all bytes between the leading 02 and the checksum.
+ * Unlike FTMS, these frames keep reporting while the bike's own session is
+ * reset (state 0), and the revolution counter moves with every crank turn.
+ */
+export function parseMerachFrame(dv) {
+  try {
+    const n = dv?.byteLength || 0;
+    if (n < 6 || dv.getUint8(0) !== 0x02 || dv.getUint8(n - 1) !== 0x03) return null;
+    let x = 0;
+    for (let i = 1; i < n - 2; i++) x ^= dv.getUint8(i);
+    if (x !== dv.getUint8(n - 2)) return null;
+    const type = dv.getUint8(1);
+    if (type === 0x42 && n >= 15) {
+      return {
+        type: 'live',
+        state: dv.getUint8(2),
+        speed: dv.getUint16(3, true) / 100,
+        resistance: dv.getUint8(5),
+        cadence: dv.getUint16(6, true),
+        power: Math.round(dv.getUint16(9, true) / 10),
+      };
+    }
+    if (type === 0x43 && n >= 13) {
+      return { type: 'counter', seconds: dv.getUint16(3, true), revolutions: dv.getUint16(9, true) };
+    }
+    return { type: 'other', code: type };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cadence from a crank revolution counter. Each new count is timestamped; the
+ * cadence is taken over the last few revolutions (at most ~4 s), so it reacts
+ * within about one crank turn instead of the bike's 4–10 s smoothing.
+ */
+export class RevolutionCadence {
+  constructor() { this.marks = []; this.last = null; }
+  update(revs, t) {
+    if (this.last == null || revs < this.last || revs - this.last > 20) {
+      // first value, counter reset or jump: start over
+      this.marks = [];
+    } else if (revs > this.last) {
+      this.marks.push({ revs, t });
+      if (this.marks.length > 6) this.marks.shift();
+    }
+    this.last = revs;
+  }
+  /** Cadence in rpm at time t; 0 when the crank has stopped. */
+  value(t) {
+    const m = this.marks;
+    if (m.length < 2) return 0;
+    const lastGap = m[m.length - 1].t - m[m.length - 2].t;
+    // No turn for 2× the last revolution time (at least 2.5 s): the crank stands still.
+    if (t - m[m.length - 1].t > Math.max(2500, lastGap * 2)) return 0;
+    let i = m.length - 1;
+    while (i > 0 && m[m.length - 1].t - m[i - 1].t <= 4000 && m.length - i < 5) i--;
+    const first = m[i], latest = m[m.length - 1];
+    if (latest === first) return 0;
+    let rpm = (60000 * (latest.revs - first.revs)) / (latest.t - first.t);
+    // While the current turn takes longer than the average, let the value sink.
+    const sinceLast = t - latest.t;
+    const avgGap = (latest.t - first.t) / (latest.revs - first.revs);
+    if (sinceLast > avgGap * 1.3) rpm = Math.min(rpm, 60000 / sinceLast);
+    return Math.max(0, Math.min(200, Math.round(rpm)));
+  }
+}
+
 const hex = (dv) => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), (b) => b.toString(16).padStart(2, '0')).join(' ');
 const shortId = (id) => (/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.test(id) ? id.slice(4, 8).toUpperCase() : id.slice(0, 8));
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
@@ -102,14 +176,19 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
  * with timestamps, plus per-characteristic counts and gaps.
  */
 export class PacketLog {
-  constructor(limit = 600) { this.limit = limit; this.entries = []; this.stats = {}; this.started = Date.now(); }
+  constructor(limit = 3000) { this.limit = limit; this.entries = []; this.stats = {}; this.started = Date.now(); this.lastHex = {}; }
   add(ch, value, parsed) {
     const t = Date.now();
     const st = this.stats[ch] || (this.stats[ch] = { count: 0, last: 0, gaps: [] });
     if (st.last) { st.gaps.push(t - st.last); if (st.gaps.length > 20) st.gaps.shift(); }
     st.count++;
     st.last = t;
-    this.push({ t, ch, hex: value ? hex(value) : '', parsed });
+    const h = value ? hex(value) : '';
+    // Chatty channels repeat the same frame many times a second; keep only changes.
+    const key = `${ch}:${h.slice(0, 5)}`;
+    if (ch === 'FFF1' && this.lastHex[key] === h) return;
+    this.lastHex[key] = h;
+    this.push({ t, ch, hex: h, parsed });
   }
   note(text) { this.push({ t: Date.now(), ch: 'INFO', hex: '', parsed: text }); }
   push(entry) {
@@ -139,7 +218,12 @@ export class FtmsBike extends EventTarget {
     this.firmware = '';
     this.diagnostics = diagnostics;
     this.log = new PacketLog();
+    this.merach = null; // { live, liveAt, counterAt, cadence: RevolutionCadence }
+    this.lastStartAt = 0;
   }
+
+  /** True while MERACH vendor frames with a revolution counter are arriving. */
+  merachActive() { return !!this.merach && Date.now() - this.merach.counterAt < 3000; }
 
   static available() { return !!bluetoothApi(); }
 
@@ -156,6 +240,7 @@ export class FtmsBike extends EventTarget {
     this.name = this.device.name || 'FTMS';
     this.log.note(`device ${this.name}, diagnostics ${this.diagnostics ? 'on' : 'off'}`);
     this.device.addEventListener('gattserverdisconnected', () => {
+      clearInterval(this.merachTimer);
       this.log.note('disconnected');
       this.dispatchEvent(new Event('disconnect'));
     });
@@ -182,7 +267,7 @@ export class FtmsBike extends EventTarget {
         if (!value) return;
         const parsed = parseIndoorBikeData(value);
         this.log.add('2AD2', value, parsed);
-        this.dispatchEvent(new CustomEvent('data', { detail: parsed }));
+        this.dispatchEvent(new CustomEvent('data', { detail: this.mergeMerach(parsed) }));
       } catch (err) {
         console.warn('kadenz: skipped Indoor Bike Data packet', err);
       }
@@ -200,7 +285,86 @@ export class FtmsBike extends EventTarget {
       this.log.note(`control point not used: ${err?.message || err}`);
     }
 
+    this.controlPoint = null;
+    try { this.controlPoint = await svc.getCharacteristic(CHAR.controlPoint); } catch { /* optional */ }
+
+    await this.listenToMerach(server);
     if (this.diagnostics) await this.listenToEverything(server, svc);
+  }
+
+  /**
+   * MERACH channel: faster and more reliable cadence than FTMS. Missing on other
+   * bikes, which is fine – then FTMS alone is used.
+   */
+  async listenToMerach(server) {
+    let ch;
+    try {
+      ch = await (await server.getPrimaryService(VENDOR_SERVICES[0])).getCharacteristic(MERACH_DATA);
+    } catch (err) {
+      this.log.note(`no MERACH channel: ${err?.message || err}`);
+      return;
+    }
+    this.merach = { live: null, liveAt: 0, counterAt: 0, cadence: new RevolutionCadence() };
+    ch.addEventListener('characteristicvaluechanged', (e) => {
+      try {
+        const value = e.target?.value;
+        if (!value) return;
+        const frame = parseMerachFrame(value);
+        this.log.add('FFF1', value, frame && frame.type !== 'other' ? frame : null);
+        if (!frame) return;
+        const now = Date.now();
+        if (frame.type === 'live') { this.merach.live = frame; this.merach.liveAt = now; this.keepSessionRunning(frame); }
+        if (frame.type === 'counter') { this.merach.counterAt = now; this.merach.cadence.update(frame.revolutions, now); }
+      } catch (err) {
+        console.warn('kadenz: skipped MERACH frame', err);
+      }
+    });
+    try {
+      await withRetry(() => ch.startNotifications());
+      this.log.note('listening to MERACH FFF1');
+    } catch (err) {
+      this.merach = null;
+      this.log.note(`MERACH FFF1 not usable: ${err?.message || err}`);
+      return;
+    }
+    // Cadence from the crank counter, twice a second (FTMS only sends once a second).
+    this.merachTimer = setInterval(() => {
+      if (!this.merachActive()) return;
+      const cadence = this.merach.cadence.value(Date.now());
+      this.dispatchEvent(new CustomEvent('data', { detail: { cadence, exact: true } }));
+    }, 500);
+  }
+
+  /** Replace FTMS values the bike only fills while its own session runs. */
+  mergeMerach(d) {
+    if (!this.merachActive()) return d;
+    const out = { ...d };
+    delete out.cadence; // comes from the revolution counter
+    const live = Date.now() - this.merach.liveAt < 3000 ? this.merach.live : null;
+    if (live) {
+      if ('speed' in out || live.speed) out.speed = live.speed;
+      if ('power' in out || live.power) out.power = live.power;
+    }
+    // The S26S reports total distance 0 all the time; let the app integrate speed instead.
+    if (out.distance === 0) delete out.distance;
+    if (live && live.state === 0 && out.kcal === 0) delete out.kcal;
+    return out;
+  }
+
+  /**
+   * The S26S resets its session after a couple of idle minutes (state 0), after
+   * which FTMS only reports zeros. When the crank turns in that state, send
+   * FTMS "Start" again – at most every 15 s.
+   */
+  keepSessionRunning(live) {
+    if (live.state !== 0 || live.cadence <= 0 || !this.controlPoint) return;
+    const now = Date.now();
+    if (now - this.lastStartAt < 15000) return;
+    this.lastStartAt = now;
+    this.log.note('bike session idle while pedalling – sending FTMS start');
+    writeCharacteristic(this.controlPoint, new Uint8Array([0x00]))
+      .then(() => writeCharacteristic(this.controlPoint, new Uint8Array([0x07])))
+      .catch((err) => this.log.note(`restart failed: ${err?.message || err}`));
   }
 
   /** Diagnostics: subscribe to every other notifying characteristic and log raw packets. */
@@ -210,7 +374,7 @@ export class FtmsBike extends EventTarget {
       try { chars = await service.getCharacteristics(); } catch (err) { this.log.note(`getCharacteristics failed: ${err?.message || err}`); return; }
       for (const ch of chars) {
         const id = shortId(ch.uuid);
-        if (id === '2AD2' || id === '2AD9') continue;
+        if (id === '2AD2' || id === '2AD9' || (id === 'FFF1' && this.merach)) continue;
         const p = ch.properties || {};
         if (!p.notify && !p.indicate) continue;
         ch.addEventListener('characteristicvaluechanged', (e) => { if (e.target?.value) this.log.add(id, e.target.value); });
@@ -224,6 +388,7 @@ export class FtmsBike extends EventTarget {
   }
 
   disconnect() {
+    clearInterval(this.merachTimer);
     if (this.device?.gatt?.connected) this.device.gatt.disconnect();
   }
 }
