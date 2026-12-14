@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=12';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=12';
-import { createScene, SCENES, sceneFor } from './scene.js?v=12';
-import { icon, logo } from './icons.js?v=12';
-import { encodeFit } from './fit.js?v=12';
-import { store } from './store.js?v=12';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=13';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=13';
+import { createScene, SCENES, sceneFor } from './scene.js?v=13';
+import { icon, logo } from './icons.js?v=13';
+import { encodeFit } from './fit.js?v=13';
+import { store } from './store.js?v=13';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -840,10 +840,10 @@ function openPause() {
   overlay.innerHTML = `<div class="overlay-inner">
     <div class="topbar"><span class="chip" style="background:var(--amber)">${icon('pause', 'sm')}Pausiert seit <b class="num" id="p-for">0:00</b></span>
     <span class="label num" style="font-size:15px">${fmtTime(ride.t)}${total}</span></div>
-    <div style="position:relative;border-radius:32px;overflow:hidden;height:330px;flex-shrink:0">
+    <div class="pause-scene">
       <div id="p-scene" style="position:absolute;inset:0"></div>
       <div style="position:absolute;inset:0;background:rgba(239,233,223,0.55)"></div>
-      <div style="position:absolute;left:0;right:0;top:40px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+      <div class="pause-copy">
         <div class="pause-mark">${icon('pause', '', 'style="width:44px;height:44px"')}</div>
         <h1 id="p-title" style="font-size:56px;line-height:1">Pause</h1>
         <p style="margin:0;padding:0 28px;font-size:16px;font-weight:600;line-height:1.35">${ride.auto ? 'Tritt einfach weiter – es geht automatisch weiter.' : 'Durchatmen. Trinken. Weiter, wenn du bereit bist.'}</p>
@@ -1181,7 +1181,8 @@ function mountScreen() {
   if (state.screen === 'log') state.logTimer = setInterval(updateLog, 1000);
   if (state.screen === 'workout') {
     mountScene(document.getElementById('w-scene'), { rider: 'zufall', rpm: 0, label: true });
-    document.getElementById('w-scene').style.cssText = 'position:absolute;inset:0';
+    // Only position it: cssText would wipe the scene colours (--frame, --accent) set by the scene.
+    Object.assign(document.getElementById('w-scene').style, { position: 'absolute', inset: '0' });
     roundBands();
     updateWorkout();
     if (state.ride.paused) openPause();
