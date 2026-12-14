@@ -49,3 +49,7 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 ## 💎 Credits
 
 Icons: [Tabler Icons](https://tabler.io/icons) (MIT). Font: Bricolage Grotesque, self-hosted in `fonts/` ([OFL](fonts/OFL.txt)).
+
+## ⭐ License
+
+This project is licensed under the [MIT License](LICENSE). The bundled font keeps its own [OFL](fonts/OFL.txt) license.
