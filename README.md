@@ -30,6 +30,8 @@ No build step. Upload the folder to any static HTTPS host, for example GitHub Pa
 
 ## 🚀 Quick start
 
+Open the [live app](https://konradmichalik.github.io/kadenz/) in a supported browser, or [try it with the simulated bike](https://konradmichalik.github.io/kadenz/?demo). To run it locally:
+
 ```sh
 python3 -m http.server 8000
 ```
