@@ -88,33 +88,84 @@ export function parseFeatures(dv) {
 }
 
 /** Live connection to a real FTMS bike. Emits 'data' and 'disconnect' events. */
+// Vendor services seen on the MERACH S26S (nRF Connect). Only read in diagnostics
+// mode, to learn what the bike sends besides FTMS. Web Bluetooth only grants access
+// to services that are listed when the device is requested.
+const VENDOR_SERVICES = [uuid(0xfff0), uuid(0xf8c0)];
+
+const hex = (dv) => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), (b) => b.toString(16).padStart(2, '0')).join(' ');
+const shortId = (id) => (/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.test(id) ? id.slice(4, 8).toUpperCase() : id.slice(0, 8));
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+
+/**
+ * Packet log for diagnostics: keeps the last packets of every characteristic
+ * with timestamps, plus per-characteristic counts and gaps.
+ */
+export class PacketLog {
+  constructor(limit = 600) { this.limit = limit; this.entries = []; this.stats = {}; this.started = Date.now(); }
+  add(ch, value, parsed) {
+    const t = Date.now();
+    const st = this.stats[ch] || (this.stats[ch] = { count: 0, last: 0, gaps: [] });
+    if (st.last) { st.gaps.push(t - st.last); if (st.gaps.length > 20) st.gaps.shift(); }
+    st.count++;
+    st.last = t;
+    this.push({ t, ch, hex: value ? hex(value) : '', parsed });
+  }
+  note(text) { this.push({ t: Date.now(), ch: 'INFO', hex: '', parsed: text }); }
+  push(entry) {
+    this.entries.push(entry);
+    if (this.entries.length > this.limit) this.entries.shift();
+  }
+  /** Median time between packets of one characteristic, in ms (0 if unknown). */
+  interval(ch) { return median(this.stats[ch]?.gaps || []); }
+  text(header = '') {
+    const lines = this.entries.map((e) => {
+      const time = ((e.t - this.started) / 1000).toFixed(3).padStart(9);
+      const data = typeof e.parsed === 'string' ? e.parsed : e.parsed ? JSON.stringify(e.parsed) : '';
+      return `${time}s ${e.ch.padEnd(8)} ${e.hex}${data ? `  → ${data}` : ''}`;
+    });
+    const stats = Object.entries(this.stats).map(([ch, st]) => `${ch}: ${st.count} packets, median gap ${median(st.gaps)} ms`);
+    return [header, ...stats, '', ...lines].join('\n');
+  }
+}
+
+/** Live connection to a real FTMS bike. Emits 'data' and 'disconnect' events. */
 export class FtmsBike extends EventTarget {
-  constructor() {
+  constructor({ diagnostics = false } = {}) {
     super();
     this.device = null;
     this.name = '';
     this.features = [];
     this.firmware = '';
+    this.diagnostics = diagnostics;
+    this.log = new PacketLog();
   }
 
   static available() { return !!bluetoothApi(); }
+
+  /** Typical time between Indoor Bike Data packets in ms; 1000 until measured. */
+  typicalInterval() { return this.log.interval('2AD2') || 1000; }
 
   async connect() {
     const bt = bluetoothApi();
     if (!bt) throw new Error('no-bluetooth');
     this.device = await bt.requestDevice({
       filters: [{ services: [FTMS_SERVICE] }],
-      optionalServices: [DEVICE_INFO],
+      optionalServices: [DEVICE_INFO, ...VENDOR_SERVICES],
     });
     this.name = this.device.name || 'FTMS';
+    this.log.note(`device ${this.name}, diagnostics ${this.diagnostics ? 'on' : 'off'}`);
     this.device.addEventListener('gattserverdisconnected', () => {
+      this.log.note('disconnected');
       this.dispatchEvent(new Event('disconnect'));
     });
     const server = await this.device.gatt.connect();
     const svc = await server.getPrimaryService(FTMS_SERVICE);
 
     try {
-      this.features = parseFeatures(await (await svc.getCharacteristic(CHAR.feature)).readValue());
+      const raw = await (await svc.getCharacteristic(CHAR.feature)).readValue();
+      this.features = parseFeatures(raw);
+      this.log.add('2ACC', raw, this.features.join(','));
     } catch { this.features = []; }
 
     try {
@@ -129,7 +180,9 @@ export class FtmsBike extends EventTarget {
       try {
         const value = e.target?.value;
         if (!value) return;
-        this.dispatchEvent(new CustomEvent('data', { detail: parseIndoorBikeData(value) }));
+        const parsed = parseIndoorBikeData(value);
+        this.log.add('2AD2', value, parsed);
+        this.dispatchEvent(new CustomEvent('data', { detail: parsed }));
       } catch (err) {
         console.warn('kadenz: skipped Indoor Bike Data packet', err);
       }
@@ -139,11 +192,34 @@ export class FtmsBike extends EventTarget {
     // Some bikes only stream after "Request Control" + "Start". Failures are harmless.
     try {
       const cp = await svc.getCharacteristic(CHAR.controlPoint);
+      cp.addEventListener('characteristicvaluechanged', (e) => { if (e.target?.value) this.log.add('2AD9', e.target.value); });
       await withRetry(() => cp.startNotifications());
       await writeCharacteristic(cp, new Uint8Array([0x00]));
       await writeCharacteristic(cp, new Uint8Array([0x07]));
     } catch (err) {
-      console.info('kadenz: control point not used', err);
+      this.log.note(`control point not used: ${err?.message || err}`);
+    }
+
+    if (this.diagnostics) await this.listenToEverything(server, svc);
+  }
+
+  /** Diagnostics: subscribe to every other notifying characteristic and log raw packets. */
+  async listenToEverything(server, ftms) {
+    const watch = async (service) => {
+      let chars = [];
+      try { chars = await service.getCharacteristics(); } catch (err) { this.log.note(`getCharacteristics failed: ${err?.message || err}`); return; }
+      for (const ch of chars) {
+        const id = shortId(ch.uuid);
+        if (id === '2AD2' || id === '2AD9') continue;
+        const p = ch.properties || {};
+        if (!p.notify && !p.indicate) continue;
+        ch.addEventListener('characteristicvaluechanged', (e) => { if (e.target?.value) this.log.add(id, e.target.value); });
+        try { await withRetry(() => ch.startNotifications(), 2); this.log.note(`listening to ${id}`); } catch (err) { this.log.note(`${id}: ${err?.message || err}`); }
+      }
+    };
+    await watch(ftms);
+    for (const id of VENDOR_SERVICES) {
+      try { await watch(await server.getPrimaryService(id)); } catch (err) { this.log.note(`service ${shortId(id)} not available: ${err?.message || err}`); }
     }
   }
 
@@ -167,9 +243,12 @@ export class SimulatedBike extends EventTarget {
     this.distance = 0;
     this.kcal = 0;
     this.resting = false;
+    this.log = new PacketLog();
   }
 
   static available() { return true; }
+
+  typicalInterval() { return 1000; }
 
   async connect() {
     await new Promise((r) => setTimeout(r, 900));
@@ -187,9 +266,9 @@ export class SimulatedBike extends EventTarget {
     const speed = cadence * 0.3;
     this.distance += speed / 3.6;
     this.kcal += cadence / 520;
-    this.dispatchEvent(new CustomEvent('data', {
-      detail: { cadence, speed, distance: Math.round(this.distance), kcal: Math.round(this.kcal), resistance: 8 },
-    }));
+    const detail = { cadence, speed, distance: Math.round(this.distance), kcal: Math.round(this.kcal), resistance: 8 };
+    this.log.add('SIM', null, detail);
+    this.dispatchEvent(new CustomEvent('data', { detail }));
   }
 
   disconnect() {
