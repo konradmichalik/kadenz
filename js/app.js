@@ -33,6 +33,45 @@ function announce(message) {
   if (el) el.textContent = message;
 }
 
+// ---------- error handling ----------
+// Nothing the app does may leave a blank or "undefined" screen. Errors are logged,
+// shown as a short notice and the current screen (or ride) keeps running.
+let toastTimer = 0;
+function reportError(err, context = '') {
+  console.error('kadenz:', context, err);
+  const msg = err?.message || String(err ?? 'Unbekannter Fehler');
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'alert');
+    document.body.appendChild(el);
+  }
+  el.textContent = `${context ? `${context}: ` : ''}${msg}`;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+
+function errorScreen(err) {
+  const riding = state.ride && !state.ride.finished;
+  return `
+  <div class="topbar"><span class="brand">${logo(28)}<span>kadenz<span class="dot">.</span></span></span></div>
+  <div class="hero" style="background:var(--rose)">
+    <h1 style="font-size:30px;line-height:1.05">Hier ist etwas schiefgelaufen</h1>
+    <p style="margin:8px 0 0;font-size:15px;font-weight:600;line-height:1.35">${riding ? 'Dein Training läuft im Hintergrund weiter. ' : ''}Versuch es noch einmal oder lade die App neu.</p>
+  </div>
+  <div class="card"><span class="label">Fehler</span><p style="margin:4px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere">${esc(err?.message || err)}</p></div>
+  <div class="push" style="display:flex;flex-direction:column;gap:10px">
+    ${riding ? `<button class="btn primary cta" data-act="go" data-arg="workout">${icon('bike')}Zurück zum Training</button>` : `<button class="btn primary cta" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>`}
+    <button class="btn" data-act="reload">${icon('refresh')}App neu laden</button>
+  </div>`;
+}
+
+window.addEventListener('error', (e) => reportError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (ts) => {
@@ -201,7 +240,16 @@ function currentPhase(ride) {
   return ride.plan[phaseAt(ride.plan, ride.t)];
 }
 
+// The ride loop must survive any single failing step, otherwise time and data stop.
 function tick() {
+  try {
+    step();
+  } catch (err) {
+    reportError(err, 'Training');
+  }
+}
+
+function step() {
   const ride = state.ride;
   if (!ride || ride.finished) return;
   const d = state.data;
@@ -488,7 +536,7 @@ function screenDetail() {
   const total = planSeconds(plan);
   const sprints = plan.filter((p) => p.type === 'sprint').length;
   const maxRpm = plan.reduce((a, p) => Math.max(a, p.hi), 0);
-  const topbar = `
+  return `
   <div class="topbar">
     <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <span class="label" style="font-size:15px">Programm anpassen</span>
@@ -966,7 +1014,25 @@ function render() {
   };
   if ((state.screen === 'end' || state.screen === 'summary') && !state.lastRide) state.screen = 'home';
   if (state.screen === 'workout' && !state.ride) state.screen = 'home';
-  app.innerHTML = screens[state.screen]();
+  if (!screens[state.screen]) state.screen = 'home';
+  let html;
+  try {
+    html = screens[state.screen]();
+    if (typeof html !== 'string' || !html.trim()) throw new Error(`Ansicht „${state.screen}“ ist leer`);
+  } catch (err) {
+    console.error('kadenz: render', state.screen, err);
+    app.innerHTML = errorScreen(err);
+    return;
+  }
+  app.innerHTML = html;
+  try {
+    mountScreen();
+  } catch (err) {
+    reportError(err, 'Anzeige');
+  }
+}
+
+function mountScreen() {
   if (state.screen === 'workout') {
     mountScene(document.getElementById('w-scene'), { rider: 'zufall', rpm: 0, label: true });
     document.getElementById('w-scene').style.cssText = 'position:absolute;inset:0';
@@ -1035,12 +1101,18 @@ const actions = {
     go('summary');
   },
   fit: () => downloadFit(state.lastRide),
+  reload: () => location.reload(),
 };
 
 function onClick(e) {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
-  actions[el.dataset.act]?.(el.dataset.arg, el);
+  try {
+    const result = actions[el.dataset.act]?.(el.dataset.arg, el);
+    if (result && typeof result.catch === 'function') result.catch((err) => reportError(err));
+  } catch (err) {
+    reportError(err);
+  }
 }
 app.addEventListener('click', onClick);
 app.addEventListener('input', (e) => {

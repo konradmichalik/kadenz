@@ -1,5 +1,5 @@
 // Offline support: precache the app shell, cache app files as they are fetched.
-const VERSION = 'kadenz-v8';
+const VERSION = 'kadenz-v9';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/ftms.js', './js/programs.js', './js/scene.js', './js/icons.js', './js/fit.js', './js/store.js',

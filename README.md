@@ -44,6 +44,8 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 - Sends *Request Control* and *Start* to the control point `0x2AD9`, because some bikes only stream afterwards. Failures are ignored.
 - Never sets resistance. The S26S has a manual knob, so the app only reads.
 - Falls back to `navigator.webble` where `navigator.bluetooth` is missing.
+- Uses `writeValue()` where `writeValueWithResponse()` is missing (Bluefy) and retries `startNotifications()` while the bike is busy. Packets shorter than their flags announce are parsed as far as they go.
+- Errors never blank the screen: a failing screen shows an error page with a way back, other errors show a short notice and a running ride keeps counting.
 
 > [!NOTE]
 > FIT export works for the last 5 rides; older rides keep their summary but not their samples.
