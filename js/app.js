@@ -1,8 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=14';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=14';
-import { icon } from './icons.js?v=14';
-import { encodeFit } from './fit.js?v=14';
-import { store } from './store.js?v=14';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=15';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=15';
+import { icon } from './icons.js?v=15';
+import { encodeFit } from './fit.js?v=15';
+import { SUGGESTED_VIDEOS, parseYouTubeId, thumbnail, RideVideo } from './video.js?v=15';
+import { store } from './store.js?v=15';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -24,6 +25,7 @@ const state = {
 };
 
 let overlay = null;
+let video = null;
 let overlayReturnFocus = null;
 
 // Screen reader announcements. The live region is separate from #app, which re-renders every second during a ride.
@@ -39,6 +41,10 @@ let toastTimer = 0;
 function reportError(err, context = '') {
   console.error('kadenz:', context, err);
   const msg = err?.message || String(err ?? 'Unbekannter Fehler');
+  showToast(`${context ? `${context}: ` : ''}${msg}`);
+}
+
+function showToast(text) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div');
@@ -47,7 +53,7 @@ function reportError(err, context = '') {
     el.setAttribute('role', 'alert');
     document.body.appendChild(el);
   }
-  el.textContent = `${context ? `${context}: ` : ''}${msg}`;
+  el.textContent = text;
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
@@ -130,6 +136,8 @@ function setFlood(color) {
   else document.body.style.removeProperty('--flood');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color || BG);
 }
+const allVideos = () => [...(store.settings.customVideos || []), ...SUGGESTED_VIDEOS];
+const selectedVideo = () => allVideos().find((v) => v.id === store.settings.videoId) || null;
 const wordmark = (size = 24) => `<span class="brand" style="font-size:${size}px">kadenz<span class="dot">.</span></span>`;
 
 const chartY = (c) => 70 - ((Math.max(50, Math.min(120, c)) - 50) / 70) * 70;
@@ -141,6 +149,11 @@ function profileBars(program, minutes, level, height = 30) {
 
 function clearScreen() {
   closeOverlay();
+  if (video) {
+    if (state.ride) state.ride.videoTime = video.time;
+    video.destroy();
+    video = null;
+  }
   setFlood(null);
   clearInterval(state.logTimer);
   app.classList.remove('wide');
@@ -642,6 +655,10 @@ function screenDetail() {
       ${['Leicht', 'Normal', 'Hart'].map((l, i) => `<button role="radio" aria-checked="${i === state.level}" data-act="level" data-arg="${i}">${l}</button>`).join('')}
     </div>
   </div>
+  <button class="card video-row" data-act="go" data-arg="videos">
+    ${icon('video')}<span style="flex:1;min-width:0;text-align:left"><span class="label" style="display:block">Video auf dem iPad / im Querformat</span>
+    <b class="video-row-title">${esc(selectedVideo()?.title || 'Ohne Video')}</b></span>${icon('chevronRight')}
+  </button>
   <div class="card">
     <div class="profile" style="height:44px">${profileBars(program, minutes, state.level, 44)}</div>
     <div class="phase-row label" style="margin-top:10px;height:20px"><span>Phase</span><span class="cols"><span style="width:44px">Zeit</span><span style="width:76px">Ziel rpm</span><span style="width:40px">Knopf</span></span></div>
@@ -664,8 +681,26 @@ function screenWorkout() {
   }).join('');
   const wide = isWide();
   app.classList.toggle('wide', wide);
+  const vid = wide ? selectedVideo() : null;
+  const chartCard = `
+      <div class="chart-card">
+        <div class="chart-head">
+          <span class="chart-title" id="w-next"></span>
+        </div>
+        <div class="chart-wrap">
+          <svg class="chart" id="w-chart" viewBox="0 0 ${W} 70" preserveAspectRatio="none" role="img" aria-label="Bisheriger Verlauf der Trittfrequenz">
+            ${bands}
+            <polyline id="w-line" fill="none" stroke="#0b0c0a" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" points=""/>
+            <line id="w-now" x1="0" x2="0" y1="0" y2="70" stroke="#ffffff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <i class="now-dot" id="w-dot" hidden></i>
+        </div>
+      </div>`;
   return `
-  <div class="workout ${wide ? 'wide' : ''}">
+  <div class="workout ${wide ? 'wide' : ''} ${vid ? 'video' : ''}">
+    ${vid ? `<div class="w-video"><div class="w-video-frame"><div id="w-yt"></div></div>
+      <div class="w-video-bar"><span class="w-video-title">${icon('video', 'sm')}${esc(vid.title)}</span><span class="mono" id="w-video-note">Video folgt der Trittfrequenz</span></div>
+      ${chartCard}</div>` : ''}
     <div class="topbar w-top">
       <span class="w-title">${wide ? wordmark(26) : icon('bluetooth')}<span class="w-prog">${esc(ride.program.title)}</span></span>
       <span class="w-meta">
@@ -696,19 +731,7 @@ function screenWorkout() {
         </div>
         <div class="ticks num"><span>50</span><span>70</span><span>90</span><span>110</span><span>130</span></div>
       </div>
-      <div class="chart-card">
-        <div class="chart-head">
-          <span class="chart-title" id="w-next"></span>
-        </div>
-        <div class="chart-wrap">
-          <svg class="chart" id="w-chart" viewBox="0 0 ${W} 70" preserveAspectRatio="none" role="img" aria-label="Bisheriger Verlauf der Trittfrequenz">
-            ${bands}
-            <polyline id="w-line" fill="none" stroke="#0b0c0a" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" points=""/>
-            <line id="w-now" x1="0" x2="0" y1="0" y2="70" stroke="#ffffff" stroke-width="2" vector-effect="non-scaling-stroke"/>
-          </svg>
-          <i class="now-dot" id="w-dot" hidden></i>
-        </div>
-      </div>
+      ${vid ? '' : chartCard}
       <div class="metrics num">
         <div><span class="m-label">${icon('gauge')}<small>km/h</small></span><b id="w-speed">0,0</b></div>
         <div><span class="m-label">${icon('route')}<small>km</small></span><b id="w-dist">0,00</b></div>
@@ -793,6 +816,11 @@ function updateWorkout() {
   $('w-now').setAttribute('x1', ride.t);
   $('w-now').setAttribute('x2', ride.t);
 
+  if (video) {
+    video.update(cad, phase ? (phase.lo + phase.hi) / 2 : 85, ride.started && !ride.paused);
+    const n = $('w-video-note');
+    if (n && video.ready && !video.failed && ride.started && !ride.paused) n.textContent = `Video ${String(video.rate).replace('.', ',')}× · folgt der Trittfrequenz`;
+  }
   $('w-banner').innerHTML = ride.lost
     ? `<div class="banner">${icon('wifiOff')}<span>Verbindung zum Rad verloren</span><button data-act="reconnect">Neu verbinden</button></div>`
     : '';
@@ -814,6 +842,7 @@ function trapFocus(e) {
 
 function openPause() {
   closeOverlay();
+  video?.update(0, 85, false);
   const ride = state.ride;
   const phase = currentPhase(ride);
   const next = phase ? ride.plan[ride.plan.indexOf(phase) + 1] : null;
@@ -1121,13 +1150,61 @@ function screenLog() {
   </div>`;
 }
 
+// ---------- video picker ----------
+function screenVideos() {
+  const sel = store.settings.videoId || '';
+  const custom = new Set((store.settings.customVideos || []).map((v) => v.id));
+  const row = (v) => `
+    <div class="video-item">
+      <button class="video-pick" role="radio" aria-checked="${v.id === sel}" data-act="video" data-arg="${esc(v.id)}">
+        <span class="video-thumb" style="background-image:url('${thumbnail(v.id)}')"></span>
+        <span style="flex:1;min-width:0;text-align:left"><b style="display:block;font-size:17px">${esc(v.title)}</b>
+        <span class="label">${v.minutes ? `${v.minutes} min` : 'eigener Link'}</span></span>
+        ${v.id === sel ? icon('check') : ''}
+      </button>
+      ${custom.has(v.id) ? `<button class="icon-btn" data-act="removeVideo" data-arg="${esc(v.id)}" aria-label="${esc(v.title)} entfernen">${icon('trash', 'sm')}</button>` : ''}
+    </div>`;
+  return `
+  <div class="topbar">
+    <button class="icon-btn" data-act="go" data-arg="detail" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <span class="label" style="font-size:15px">Video</span>
+    <span style="width:44px"></span>
+  </div>
+  <h1 style="font-size:44px;line-height:.95;margin:10px 4px 0">Wohin fährst<br>du heute?</h1>
+  <p class="label" style="margin:4px 4px 0;font-size:15px;line-height:1.45">Läuft auf dem iPad oder im Querformat neben deinen Werten. Das Video ist stumm und läuft so schnell, wie du trittst – in der Pause hält es an.</p>
+  <form class="card video-add" data-form="addVideo">
+    <label for="yt-url" class="label">YouTube-Link einfügen</label>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <input id="yt-url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="https://youtube.com/watch?v=…">
+      <button class="btn sm primary" type="submit" style="padding:0 18px">Merken</button>
+    </div>
+  </form>
+  <div role="radiogroup" aria-label="Video wählen" style="display:flex;flex-direction:column;gap:6px">
+    <div class="video-item"><button class="video-pick" role="radio" aria-checked="${!sel}" data-act="video" data-arg="">
+      <span class="video-thumb none">${icon('videoOff')}</span>
+      <span style="flex:1;text-align:left"><b style="display:block;font-size:17px">Ohne Video</b><span class="label">Nur die Werte, groß</span></span>${!sel ? icon('check') : ''}
+    </button></div>
+    ${allVideos().map(row).join('')}
+  </div>`;
+}
+
+function addVideo(input) {
+  const id = parseYouTubeId(input);
+  if (!id) { showToast('Das ist kein YouTube-Link. Kopiere die Adresse aus YouTube und füge sie hier ein.'); return; }
+  const custom = store.settings.customVideos || [];
+  if (!allVideos().some((v) => v.id === id)) custom.unshift({ id, title: `Eigenes Video ${id}` });
+  store.saveSettings({ customVideos: custom.slice(0, 20), videoId: id });
+  render();
+  announce('Video gemerkt');
+}
+
 // ---------- render & events ----------
 function render() {
   clearScreen();
   const screens = {
     connect: screenConnect, home: screenHome, modes: screenModes, detail: screenDetail,
     workout: screenWorkout, end: screenEnd, summary: screenSummary, history: screenHistory,
-    log: screenLog,
+    log: screenLog, videos: screenVideos,
   };
   if ((state.screen === 'end' || state.screen === 'summary') && !state.lastRide) state.screen = 'home';
   if (state.screen === 'workout' && !state.ride) state.screen = 'home';
@@ -1152,6 +1229,16 @@ function render() {
 function mountScreen() {
   if (state.screen === 'log') state.logTimer = setInterval(updateLog, 1000);
   if (state.screen === 'workout') {
+    const yt = document.getElementById('w-yt');
+    const vid = selectedVideo();
+    if (yt && vid) {
+      const note = document.getElementById('w-video-note');
+      video = new RideVideo(yt, vid.id, {
+        startSeconds: state.ride.videoTime || 0,
+        onStatus: (msg) => { if (note) note.textContent = msg || 'Video folgt der Trittfrequenz'; },
+      });
+      video.start();
+    }
     roundBands();
     updateWorkout();
     if (state.ride.paused) openPause();
@@ -1229,6 +1316,12 @@ const actions = {
     go('summary');
   },
   fit: () => downloadFit(state.lastRide),
+  video: (id) => { store.saveSettings({ videoId: id || '' }); render(); },
+  removeVideo: (id) => {
+    const custom = (store.settings.customVideos || []).filter((v) => v.id !== id);
+    store.saveSettings({ customVideos: custom, videoId: store.settings.videoId === id ? '' : store.settings.videoId });
+    render();
+  },
   reload: () => location.reload(),
 };
 
@@ -1248,6 +1341,11 @@ app.addEventListener('input', (e) => {
   state.minutes = Number(e.target.value);
   const label = e.target.closest('.card')?.querySelector('label b');
   if (label) label.textContent = `${state.minutes} min`;
+});
+app.addEventListener('submit', (e) => {
+  if (e.target.dataset.form !== 'addVideo') return;
+  e.preventDefault();
+  addVideo(e.target.querySelector('input')?.value);
 });
 app.addEventListener('change', (e) => {
   if (e.target.dataset.input !== 'minutes') return;
