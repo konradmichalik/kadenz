@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=15';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=15';
-import { icon } from './icons.js?v=15';
-import { encodeFit } from './fit.js?v=15';
-import { SUGGESTED_VIDEOS, parseYouTubeId, thumbnail, RideVideo } from './video.js?v=15';
-import { store } from './store.js?v=15';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=16';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=16';
+import { icon } from './icons.js?v=16';
+import { encodeFit } from './fit.js?v=16';
+import { SUGGESTED_VIDEOS, parseYouTubeId, thumbnail, RideVideo } from './video.js?v=16';
+import { store } from './store.js?v=16';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -142,9 +142,9 @@ const wordmark = (size = 24) => `<span class="brand" style="font-size:${size}px"
 
 const chartY = (c) => 70 - ((Math.max(50, Math.min(120, c)) - 50) / 70) * 70;
 
-function profileBars(program, minutes, level, height = 30) {
+function profileBars(program, minutes, level, height = 30, color = '#0b0c0a') {
   const plan = buildPlan(program, minutes, level);
-  return plan.map((p) => `<span style="flex-grow:${p.seconds};height:${Math.round(height * 0.27 + ((p.hi - 55) / 75) * height * 0.73)}px;background:${p.color}"></span>`).join('');
+  return plan.map((p) => `<span style="flex-grow:${p.seconds};height:${Math.round(height * 0.27 + ((p.hi - 55) / 75) * height * 0.73)}px;background:${color}"></span>`).join('');
 }
 
 function clearScreen() {
@@ -635,7 +635,7 @@ function screenDetail() {
     <span class="label" style="font-size:15px">Programm anpassen</span>
     <span style="width:44px"></span>
   </div>
-  <div class="hero" style="background:var(--lime);display:flex;justify-content:space-between;align-items:flex-end">
+  <div class="hero" style="background:transparent;padding:10px 4px 6px;display:flex;justify-content:space-between;align-items:flex-end">
     <div>
       <div style="font-size:30px;font-weight:900;letter-spacing:-.03em">${esc(program.title)}</div>
       <div class="num" id="d-min" style="font-size:96px;font-weight:900;line-height:.85;letter-spacing:-.06em">${Math.round(total / 60)}<span style="font-size:26px;letter-spacing:-.01em"> min</span></div>
@@ -663,7 +663,7 @@ function screenDetail() {
     <div class="profile" style="height:44px">${profileBars(program, minutes, state.level, 44)}</div>
     <div class="phase-row label" style="margin-top:10px;height:20px"><span>Phase</span><span class="cols"><span style="width:44px">Zeit</span><span style="width:76px">Ziel rpm</span><span style="width:40px">Knopf</span></span></div>
     <div class="phase-list">
-      ${plan.map((p) => `<div class="phase-row num"><span style="display:inline-flex;align-items:center;gap:8px"><i class="dot-c" style="background:${p.color}"></i>${p.name}</span>
+      ${plan.map((p) => `<div class="phase-row num"><span>${p.name}</span>
         <span class="cols"><span class="mono" style="width:44px;font-size:13px">${fmtTime(p.seconds)}</span><b class="mono" style="width:76px;text-align:right;font-size:13px;white-space:nowrap">${p.lo}–${p.hi}</b><span class="muted mono" style="width:40px">W ${p.knob}</span></span></div>`).join('')}
     </div>
   </div>
@@ -928,7 +928,7 @@ function screenEnd() {
 
 function rideCard(r, bestByProgram, selected = false) {
   const bars = r.plan.length
-    ? r.plan.map((p) => `<span style="flex-grow:${Math.max(1, p.end - p.start)};height:${Math.round(6 + ((((p.lo + p.hi) / 2) - 60) / 55) * 18)}px;background:${p.color}"></span>`).join('')
+    ? r.plan.map((p) => `<span style="flex-grow:${Math.max(1, p.end - p.start)};height:${Math.round(6 + ((((p.lo + p.hi) / 2) - 60) / 55) * 18)}px;background:#3a3d36"></span>`).join('')
     : '';
   const best = r.inZonePct != null && r.inZonePct === bestByProgram[r.programId]?.pct && bestByProgram[r.programId].count > 1;
   return `
@@ -1077,8 +1077,7 @@ function summaryParts(r, wide = false) {
     ${rows.map((x) => {
       const p = x.total ? Math.round((x.inZone / x.total) * 100) : 0;
       const shown = x.total ? `${p} %` : '–';
-      return `<div class="comp-row num"><i class="dot-c" style="background:${x.color};width:10px;height:10px"></i>
-        <span style="width:124px;white-space:nowrap">${x.name} <span class="muted">${x.target}</span></span>
+      return `<div class="comp-row num">        <span style="width:124px;white-space:nowrap">${x.name} <span class="muted">${x.target}</span></span>
         <span class="bar"><i style="width:${p}%;background:${p >= 75 ? 'var(--lime)' : 'var(--orange)'}"></i></span><b class="mono" style="width:44px;text-align:right">${shown}</b></div>`;
     }).join('')}
   </div>` : '';
@@ -1243,7 +1242,7 @@ function mountScreen() {
     updateWorkout();
     if (state.ride.paused) openPause();
   }
-  if (state.screen === 'end') setFlood(FLOOD.zone);
+  if (state.screen === 'end' || state.screen === 'detail') setFlood(FLOOD.zone);
 }
 
 const actions = {
