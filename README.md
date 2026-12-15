@@ -10,6 +10,7 @@ Indoor cycling apps tend to steer by power or resistance. kadenz. steers by **ca
 - **Cadence programs**: Intervals, Pyramid, Endurance, Tabata, Cadence ladder and free ride. Phases carry a target rpm range and a resistance knob hint.
 - **Adjustable**: 15 to 60 minutes for scalable programs, intensity shifts targets by ±5 rpm.
 - **Live screen**: the whole screen shows where you are – lime in the target zone, blue when you should pedal faster, orange when you should ease off. Very large cadence, target gauge, workout profile with history, speed, distance, calories.
+- **Video on iPad / in landscape** (optional): a YouTube ride next to your values. It plays muted, follows your cadence in coarse speed steps (e.g. 0.75× / 1× / 1.25×) and stops when you pause. Six suggested rides, or paste your own link.
 - **Hands-free**: auto-pause when you stop pedalling, phase-change beeps, screen wake lock.
 - **After the ride**: time in zone per phase, ride history screen (`localStorage`, last 100 rides), FIT export for Strava, Garmin Connect or intervals.icu.
 - **Phone and tablet**: portrait phone layout, landscape tablet layout (history as list and detail side by side), installable, offline after the first visit.
@@ -52,6 +53,7 @@ Open `http://localhost:8000/?demo` to start with the simulated bike, or without 
 - MERACH bikes: reads the vendor channel FFF1 next to FTMS and takes the cadence from its crank revolution counter. It reacts within about one crank turn, while the bike's own cadence value (FTMS and vendor alike) is smoothed over 4–10 s. The vendor channel also keeps reporting after the bike resets its session following a few idle minutes, when FTMS only sends zeros; kadenz then sends FTMS "Start" again (at most every 15 s). Without that channel, FTMS is used as before.
 - Diagnostics mode (connect screen): logs every Indoor Bike Data packet with timestamps and, when switched on, also subscribes to the other FTMS characteristics and the vendor services FFF0/F8C0. The log can be shared or copied from the "Bluetooth-Protokoll" screen.
 - Checks `version.json` when it comes back to the foreground and offers a reload when a newer release is online (not during a ride). The running version is shown on the connect screen.
+- Video uses the YouTube IFrame API, loaded only when a ride with video starts on a wide screen. The playback rate is the offered rate closest to cadence ÷ middle of the target range (0.5×–1.75×), changed at most every 3 s. Videos whose channel forbids embedding show a note and the ride continues without video. Selection and own links are stored locally.
 - Errors never blank the screen: a failing screen shows an error page with a way back, other errors show a short notice and a running ride keeps counting.
 
 > [!NOTE]
