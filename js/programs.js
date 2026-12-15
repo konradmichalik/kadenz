@@ -1,12 +1,12 @@
 // Training programs built from phases with a target cadence range.
 
 export const PHASE_TYPES = {
-  warm:   { name: 'Einrollen', color: '#9ed9c9', lo: 65, hi: 75, knob: 4 },
-  base:   { name: 'Grundlage', color: '#c6e27a', lo: 80, hi: 90, knob: 6 },
-  tempo:  { name: 'Tempo', color: '#f6c96a', lo: 90, hi: 100, knob: 8 },
-  sprint: { name: 'Sprint', color: '#f49a9a', lo: 100, hi: 115, knob: 10 },
-  rec:    { name: 'Erholung', color: '#a9c4f2', lo: 70, hi: 80, knob: 4 },
-  cool:   { name: 'Ausrollen', color: '#c9b6f0', lo: 60, hi: 70, knob: 3 },
+  warm:   { name: 'Einrollen', color: '#b79cff', lo: 65, hi: 75, knob: 4 },
+  base:   { name: 'Grundlage', color: '#c8f53c', lo: 80, hi: 90, knob: 6 },
+  tempo:  { name: 'Tempo', color: '#ff9f5a', lo: 90, hi: 100, knob: 8 },
+  sprint: { name: 'Sprint', color: '#ff6b8b', lo: 100, hi: 115, knob: 10 },
+  rec:    { name: 'Erholung', color: '#7db4ff', lo: 70, hi: 80, knob: 4 },
+  cool:   { name: 'Ausrollen', color: '#8fe3cf', lo: 60, hi: 70, knob: 3 },
 };
 
 // Each phase: [type, minutes, optional {lo, hi}]. "fixed" phases keep their length when scaling.

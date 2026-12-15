@@ -45,19 +45,9 @@ export function icon(name, cls = '', extra = '') {
   return `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${P[name] || ''}</svg>`;
 }
 
-let logoCount = 0;
-/** Logo A "Sonnenrad". With rider=true the small silhouette is drawn on the hill. */
-export function logo(size = 28, rider = false) {
-  const id = `lg${++logoCount}`;
-  const figure = rider ? `<g transform="translate(52 91) scale(0.26) translate(-165 -240)">
-    <g fill="none" stroke="#1e2a24" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="150,176 173.8,192.6 154.9,214.6" stroke-width="10" opacity="0.5"/>
-      <circle cx="130" cy="222" r="18" stroke-width="7"/><circle cx="200" cy="222" r="18" stroke-width="7"/>
-      <path d="M130 222 L160 222 L151 186 Z M151 186 L189 186 L160 222 M189 186 L200 222" stroke-width="4.5"/>
-    </g>
-    <path fill="#1e2a24" d="M143 180 C146 166 156 152 172 146 C180 143 187 148 184 155 C181 161 172 160 166 165 C160 170 157 176 156 183 Z"/>
-    <polyline points="150,176 165.6,200.4 165.1,229.4" fill="none" stroke="#1e2a24" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="184" cy="139" r="8.5" fill="#1e2a24"/><path d="M175 138 C175 128 187 125 193 131 L196 136 Z" fill="#f6c96a"/>
-  </g>` : '';
-  return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true"><defs><clipPath id="${id}"><circle cx="60" cy="60" r="44"/></clipPath></defs><circle cx="60" cy="60" r="44" fill="#fbecd0"/><g clip-path="url(#${id})"><circle cx="74" cy="56" r="14" fill="#f6c96a"/><path d="M10 84 C30 70 44 70 60 78 C76 86 92 66 112 72 L112 112 L10 112 Z" fill="#cf8c3c"/><path d="M10 96 C34 88 70 92 112 88 L112 112 L10 112 Z" fill="#1e2a24"/>${figure}</g><circle cx="60" cy="60" r="44" fill="none" stroke="#1e2a24" stroke-width="${size < 48 ? 10 : 7}"/></svg>`;
+const K_PATH = 'M438 264 442 742H494L764 1118H1216L762 532H648ZM78 0V1490H480V0ZM768 0 512 442 774 728 1226 0Z';
+
+/** Logo A "k.": the k and the dot of the wordmark on a rounded square. */
+export function logo(size = 28, bg = '#C8F53C', fg = '#0B0C0A') {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="${bg}"/><g fill="${fg}"><path transform="translate(22.5 93.75) scale(0.04761 -0.04761)" d="${K_PATH}"/><circle cx="91.9" cy="86.3" r="10.3"/></g></svg>`;
 }

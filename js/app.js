@@ -1,9 +1,8 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=13';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=13';
-import { createScene, SCENES, sceneFor } from './scene.js?v=13';
-import { icon, logo } from './icons.js?v=13';
-import { encodeFit } from './fit.js?v=13';
-import { store } from './store.js?v=13';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=14';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=14';
+import { icon } from './icons.js?v=14';
+import { encodeFit } from './fit.js?v=14';
+import { store } from './store.js?v=14';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -24,9 +23,7 @@ const state = {
   lastRide: null,
 };
 
-const scenes = [];
 let overlay = null;
-let overlayScene = null;
 let overlayReturnFocus = null;
 
 // Screen reader announcements. The live region is separate from #app, which re-renders every second during a ride.
@@ -59,7 +56,7 @@ function reportError(err, context = '') {
 function errorScreen(err) {
   const riding = state.ride && !state.ride.finished;
   return `
-  <div class="topbar"><span class="brand">${logo(28)}<span>kadenz<span class="dot">.</span></span></span></div>
+  <div class="topbar">${wordmark()}</div>
   <div class="hero" style="background:var(--rose)">
     <h1 style="font-size:30px;line-height:1.05">Hier ist etwas schiefgelaufen</h1>
     <p style="margin:8px 0 0;font-size:15px;font-weight:600;line-height:1.35">${riding ? 'Dein Training läuft im Hintergrund weiter. ' : ''}Versuch es noch einmal oder lade die App neu.</p>
@@ -124,6 +121,17 @@ const FEATURE_LABELS = {
 
 const isWide = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
 
+// Flood: during a ride the whole screen shows the state.
+const FLOOD = { zone: '#c8f53c', slow: '#7db4ff', fast: '#ff9f5a', pause: '#ecede7', idle: '#ecede7' };
+const BG = '#0b0c0a';
+function setFlood(color) {
+  document.body.classList.toggle('flood', !!color);
+  if (color) document.body.style.setProperty('--flood', color);
+  else document.body.style.removeProperty('--flood');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color || BG);
+}
+const wordmark = (size = 24) => `<span class="brand" style="font-size:${size}px">kadenz<span class="dot">.</span></span>`;
+
 const chartY = (c) => 70 - ((Math.max(50, Math.min(120, c)) - 50) / 70) * 70;
 
 function profileBars(program, minutes, level, height = 30) {
@@ -132,8 +140,8 @@ function profileBars(program, minutes, level, height = 30) {
 }
 
 function clearScreen() {
-  while (scenes.length) scenes.pop().destroy();
   closeOverlay();
+  setFlood(null);
   clearInterval(state.logTimer);
   app.classList.remove('wide');
 }
@@ -147,12 +155,6 @@ function roundBands() {
   const rx = (r * svg.viewBox.baseVal.width) / width;
   const ry = (r * svg.viewBox.baseVal.height) / height;
   svg.querySelectorAll('[data-band]').forEach((b) => { b.setAttribute('rx', rx.toFixed(2)); b.setAttribute('ry', ry.toFixed(2)); });
-}
-
-function mountScene(el, opts) {
-  const s = createScene(el, opts);
-  scenes.push(s);
-  return s;
 }
 
 function go(screen) {
@@ -304,7 +306,6 @@ function startRide(programId) {
     history: [],
     phaseStats: plan.map(() => ({ inZone: 0, total: 0, sum: 0 })),
     inZone: 0,
-    scenes: new Set(),
     lastPhase: -1,
     finished: false,
     lost: false,
@@ -376,7 +377,6 @@ function step() {
   }
   ride.samples.push({ ts: Date.now(), cadence: cad, speed, power: d.power ?? null, distance: Math.round(ride.distance) });
   if (ride.t % 5 === 0) ride.history.push([ride.t, cad]);
-  ride.scenes.add(sceneFor(cad));
 
   if (phase) {
     const i = ride.plan.indexOf(phase);
@@ -424,7 +424,6 @@ function summarize(ride) {
     avgCadence: Math.round(avg),
     maxCadence: Math.round(max),
     inZonePct: ride.plan.length && ride.t ? Math.round((ride.inZone / ride.t) * 100) : null,
-    scenes: ride.scenes.size,
     plan: ride.plan.map((p) => ({ type: p.type, name: p.name, color: p.color, lo: p.lo, hi: p.hi, start: p.start, end: p.end })),
     phaseStats: ride.phaseStats,
     history: ride.history,
@@ -486,7 +485,7 @@ function connectCard(st, feats) {
   if (connected) {
     body = `
     <div class="device">
-      <div class="bubble" style="background:var(--lime)">${icon('bluetooth')}</div>
+      <div class="bubble" style="background:var(--lime);color:var(--dark)">${icon('bluetooth')}</div>
       <div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:800">${esc(state.bike.name)}</div>
       <div class="label">${state.demo ? 'Simuliertes Rad' : 'Fitness Machine (FTMS)'}</div></div>
     </div>
@@ -521,16 +520,13 @@ function screenConnect() {
 
   return `
   <div class="topbar">
-    <span class="brand">${logo(28)}<span>kadenz<span class="dot">.</span></span></span>
-    <span class="label" style="font-size:14px">Schritt 1 von 2</span>
+    ${wordmark()}
+    <span class="label mono" style="font-size:12px">SCHRITT 1 / 2</span>
   </div>
-  <div class="hero" style="background:${connected ? 'var(--lime)' : 'var(--teal)'};height:270px;padding:20px;display:flex;flex-direction:column">
-    <div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center">
-      ${st === 'connecting' ? '<div class="ping"></div><div class="ping two"></div>' : ''}
-      ${logo(130, true)}
-    </div>
-    <h1 style="font-size:30px;line-height:1.05">${title}</h1>
-    <p style="margin:6px 0 0;font-size:15px;font-weight:600;line-height:1.35">${sub}</p>
+  <div style="padding:22px 4px 6px;position:relative">
+    ${st === 'connecting' ? '<div class="ping" style="right:-30px;top:-20px"></div><div class="ping two" style="right:-30px;top:-20px"></div>' : ''}
+    <h1 style="font-size:56px;line-height:.92;position:relative">${title.replace(' ', '<br>')}</h1>
+    <p style="margin:12px 0 0;font-size:16px;line-height:1.45;color:var(--muted)">${sub}</p>
   </div>
   ${!api && !connected ? `
   <div class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -539,10 +535,10 @@ function screenConnect() {
   </div>` : ''}
   ${connectCard(st, feats)}
   ${state.error ? `<div class="banner">${icon('info')}<span>${esc(state.error)}</span></div>` : ''}
-  <div class="card tips">
-    <span>${icon('bike', '', 'style="color:var(--muted)"')}Kurz antreten, dann wacht das Rad auf</span>
-    <span>${icon('appOff', '', 'style="color:var(--muted)"')}Merach-App schließen – nur eine Verbindung</span>
-    <span>${icon('world', '', 'style="color:var(--muted)"')}iPhone: Safari + WebBLE oder Bluefy</span>
+  <div class="tips">
+    <span><b class="mono" style="color:var(--lime)">01</b>Kurz antreten, dann wacht das Rad auf</span>
+    <span><b class="mono" style="color:var(--lime)">02</b>Merach-App schließen – nur eine Verbindung</span>
+    <span><b class="mono" style="color:var(--lime)">03</b>iPhone: Bluefy oder Safari mit WebBLE</span>
   </div>
   <div class="card diag">
     <label class="diag-row"><input type="checkbox" data-act="diagnostics" ${store.settings.diagnostics ? 'checked' : ''}>
@@ -552,7 +548,7 @@ function screenConnect() {
   <p class="app-version">Version ${esc(APP_VERSION)}</p>
   <div class="push">
     ${connected
-      ? `<button class="btn primary cta" data-act="go" data-arg="home" style="width:100%">Weiter zu den Programmen ${icon('arrowRight')}</button>`
+      ? `<button class="btn primary cta" data-act="go" data-arg="home" style="width:100%">${icon('play')}Weiter zu den Programmen</button>`
       : '<button class="btn cta" disabled style="width:100%">Erst das Rad verbinden</button>'}
   </div>`;
 }
@@ -562,41 +558,37 @@ function screenHome() {
   const mains = PROGRAMS.filter((p) => ['int30', 'pyr40', 'base45'].includes(p.id));
   if (!mains.some((p) => p.id === state.programId)) state.programId = 'int30';
   const sel = findProgram(state.programId);
+  const tint = { int30: 'var(--lime)', pyr40: 'var(--orange)', base45: 'var(--blue)' };
   return `
   <div class="topbar">
-    <span class="brand">${logo(28)}<span>kadenz<span class="dot">.</span></span></span>
+    ${wordmark()}
     ${statusChip()}
   </div>
-  <div class="hero" style="background:var(--lime);height:176px;display:flex;align-items:center;justify-content:space-between">
-    <div>
-      <h1 style="font-size:30px;line-height:1.02">Welcher<br>Rhythmus<br>heute?</h1>
-      ${last ? `<button class="last-link" data-act="go" data-arg="history">${icon('trendingUp', 'sm')}Zuletzt ${last.inZonePct != null ? `${last.inZonePct} % im Ziel` : `Ø ${last.avgCadence} rpm`}${icon('chevronRight', 'sm')}</button>` : ''}
-    </div>
-    ${logo(130, true)}
-  </div>
-  <div class="topbar">
-    <span class="label" style="font-size:15px">Programme</span>
-    <button class="chip" style="background:transparent" data-act="go" data-arg="modes">${icon('grid', 'sm')}Alle Modi</button>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;padding:14px 4px 4px">
+    <h1 style="font-size:52px;line-height:.92">Heute</h1>
+    <button class="chip" style="background:transparent;color:var(--ink)" data-act="go" data-arg="modes">${icon('grid', 'sm')}Alle Modi</button>
   </div>
   <div style="display:flex;flex-direction:column;gap:10px">
     ${mains.map((p) => `
-      <button class="program" aria-pressed="${p.id === state.programId}" data-act="pick" data-arg="${p.id}">
+      <button class="program" style="background:${tint[p.id]}" aria-pressed="${p.id === state.programId}" data-act="pick" data-arg="${p.id}">
         <span class="program-head">
-          <span style="display:flex;flex-direction:column;text-align:left">
-            <span class="program-title">${esc(p.title)} ${p.baseMinutes}</span>
+          <span style="display:flex;flex-direction:column;text-align:left;gap:6px">
+            <span class="program-title">${esc(p.title)}</span>
             <span class="label">${p.baseMinutes} min · ${esc(p.meta)}</span>
-          </span>${icon('chevronRight')}
+          </span>${icon(p.id === state.programId ? 'check' : 'chevronRight')}
         </span>
         <span class="profile">${profileBars(p, p.baseMinutes, 1)}</span>
       </button>`).join('')}
   </div>
+  ${last ? `<button class="last-link" data-act="go" data-arg="history" style="justify-content:space-between;width:100%;padding:12px 4px 0;border-top:1px solid var(--track);margin-top:6px">
+    <span style="text-align:left"><span class="label" style="display:block">Letzte Fahrt · ${fmtDate(last.date)}</span><b style="font-size:19px;font-weight:900">${esc(last.title)} · ${last.inZonePct != null ? `${last.inZonePct} % im Ziel` : `Ø ${last.avgCadence} rpm`}</b></span>${icon('chevronRight')}</button>` : ''}
   <button class="btn primary cta push" data-act="detail" data-arg="${sel.id}">${icon('play')}${esc(sel.title)} anpassen &amp; starten</button>`;
 }
 
 function screenModes() {
   const tile = (act, arg, bubble, ic, title, text, opts = '') => `
     <button class="tile ${opts}" ${act ? `data-act="${act}" data-arg="${arg}"` : 'aria-disabled="true"'}>
-      <span class="bubble" style="background:${bubble}">${icon(ic, '', 'style="color:#1e2a24"')}</span>
+      <span class="bubble" style="background:${bubble}">${icon(ic, '', 'style="color:#0b0c0a"')}</span>
       <b>${title}</b><small>${text}</small>
     </button>`;
   return `
@@ -604,16 +596,16 @@ function screenModes() {
     <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <span class="label" style="font-size:15px">Alle Modi</span>
   </div>
-  <h1 style="font-size:30px;line-height:1.05;margin:0 4px">Wie willst du<br>heute fahren?</h1>
+  <h1 style="font-size:44px;line-height:.95;margin:10px 4px 6px">Wie willst du<br>heute fahren?</h1>
   <div class="tiles">
     ${tile('go', 'home', 'var(--lime)', 'chartBar', 'Programme', 'Intervalle, Pyramide, Grundlage')}
     ${tile('free', '', 'var(--teal)', 'bike', 'Frei fahren', 'Ohne Vorgabe, nur Live-Werte')}
     ${tile('detail', 'tabata', 'var(--rose)', 'stopwatch', 'Tabata', '20 s über 110 rpm, 10 s locker')}
     ${tile('detail', 'ladder', 'var(--amber)', 'stairs', 'Kadenz-Treppe', 'Alle 3 min +5 rpm, bis du aufgibst')}
-    ${tile('', '', '#a9c4f2', 'flag', 'Ziel', 'Distanz oder Kalorien · bald')}
-    ${tile('', '', '#c9b6f0', 'ghost', 'Gegen dich', 'Bestfahrt als Geist · bald')}
+    ${tile('', '', 'var(--blue)', 'flag', 'Ziel', 'Distanz oder Kalorien · bald')}
+    ${tile('', '', 'var(--violet)', 'ghost', 'Gegen dich', 'Bestfahrt als Geist · bald')}
     ${tile('', '', 'var(--teal)', 'music', 'Musik-Takt', 'Ziel-rpm nach BPM · bald')}
-    ${tile('', '', 'var(--card)', 'adjustments', 'Eigenes Programm', 'Phasen selbst bauen · bald', 'dark')}
+    ${tile('', '', 'var(--ink)', 'adjustments', 'Eigenes Programm', 'Phasen selbst bauen · bald', 'dark')}
   </div>`;
 }
 
@@ -632,8 +624,8 @@ function screenDetail() {
   </div>
   <div class="hero" style="background:var(--lime);display:flex;justify-content:space-between;align-items:flex-end">
     <div>
-      <div style="font-size:15px;font-weight:600">${esc(program.title)}</div>
-      <div class="num" id="d-min" style="font-size:80px;font-weight:800;line-height:.85;letter-spacing:-.045em">${Math.round(total / 60)}<span style="font-size:26px;letter-spacing:-.01em"> min</span></div>
+      <div style="font-size:30px;font-weight:900;letter-spacing:-.03em">${esc(program.title)}</div>
+      <div class="num" id="d-min" style="font-size:96px;font-weight:900;line-height:.85;letter-spacing:-.06em">${Math.round(total / 60)}<span style="font-size:26px;letter-spacing:-.01em"> min</span></div>
     </div>
     <div style="text-align:right;font-size:14px;font-weight:600;line-height:1.35">${plan.length} Phasen<br>${sprints} Sprints<br>bis ${maxRpm} rpm</div>
   </div>
@@ -652,10 +644,10 @@ function screenDetail() {
   </div>
   <div class="card">
     <div class="profile" style="height:44px">${profileBars(program, minutes, state.level, 44)}</div>
-    <div class="phase-row label" style="margin-top:10px;height:20px"><span>Phase</span><span class="cols"><span style="width:48px">Zeit</span><span style="width:62px">Ziel rpm</span><span style="width:40px">Knopf</span></span></div>
+    <div class="phase-row label" style="margin-top:10px;height:20px"><span>Phase</span><span class="cols"><span style="width:44px">Zeit</span><span style="width:76px">Ziel rpm</span><span style="width:40px">Knopf</span></span></div>
     <div class="phase-list">
       ${plan.map((p) => `<div class="phase-row num"><span style="display:inline-flex;align-items:center;gap:8px"><i class="dot-c" style="background:${p.color}"></i>${p.name}</span>
-        <span class="cols"><span style="width:48px">${fmtTime(p.seconds)}</span><b style="width:62px;text-align:right">${p.lo}–${p.hi}</b><span class="muted" style="width:40px">W ${p.knob}</span></span></div>`).join('')}
+        <span class="cols"><span class="mono" style="width:44px;font-size:13px">${fmtTime(p.seconds)}</span><b class="mono" style="width:76px;text-align:right;font-size:13px;white-space:nowrap">${p.lo}–${p.hi}</b><span class="muted mono" style="width:40px">W ${p.knob}</span></span></div>`).join('')}
     </div>
   </div>
   <button class="btn primary cta push" data-act="start" data-arg="${program.id}">${icon('play')}${total % 60 ? fmtTime(total) : Math.round(total / 60)} min starten</button>`;
@@ -668,53 +660,51 @@ function screenWorkout() {
   const bands = ride.plan.map((p, i) => {
     const y1 = 70 - ((p.hi - 50) / 70) * 70;
     const y2 = 70 - ((p.lo - 50) / 70) * 70;
-    return `<rect data-band="${i}" x="${p.start}" y="${y1.toFixed(1)}" width="${Math.max(1, p.seconds - W * 0.004)}" height="${(y2 - y1).toFixed(1)}" fill="${p.color}" opacity="0.35"/>`;
+    return `<rect data-band="${i}" x="${p.start}" y="${y1.toFixed(1)}" width="${Math.max(1, p.seconds - W * 0.004)}" height="${(y2 - y1).toFixed(1)}" fill="#0b0c0a" opacity="0.15"/>`;
   }).join('');
   const wide = isWide();
   app.classList.toggle('wide', wide);
   return `
   <div class="workout ${wide ? 'wide' : ''}">
     <div class="topbar w-top">
-      <span class="w-title">${wide ? `<span class="brand">${logo(30)}<span>kadenz<span class="dot">.</span></span></span>` : icon('bluetooth')}<span class="w-prog">${esc(ride.program.title)}</span></span>
+      <span class="w-title">${wide ? wordmark(26) : icon('bluetooth')}<span class="w-prog">${esc(ride.program.title)}</span></span>
       <span class="w-meta">
         <button class="icon-btn" data-act="sound" aria-label="Ton an/aus" id="w-sound">${icon(state.sound ? 'volume' : 'volumeOff')}</button>
         ${wide ? `<span class="w-bike">${icon('bluetooth')}${esc(state.demo ? 'Demo' : state.bike?.name ?? '')}</span>` : ''}
-        <span class="num w-time">${wide ? icon('clock') : ''}<span id="w-elapsed">0:00</span>${free ? '' : `<span class="w-total">${wide ? ' / ' : ' von '}${fmtTime(ride.total)}</span>`}</span>
+        <span class="num w-time mono"><span id="w-elapsed">0:00</span>${free ? '' : `<span class="w-total"> / ${fmtTime(ride.total)}</span>`}</span>
       </span>
     </div>
-    <div class="hero w-hero" id="w-hero" style="background:var(--lime);min-height:350px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <span class="chip dark" id="w-phase">${icon('bolt', 'sm')}<span>Bereit</span></span>
-        <span class="w-left-wrap" id="w-left-wrap">${free ? '' : 'noch <b class="num w-left" id="w-left">0:00</b>'}</span>
+    <div class="hero w-hero" id="w-hero">
+      <div class="w-phase-line">
+        <span id="w-phase">Bereit</span>
+        <span class="w-left-wrap" id="w-left-wrap">${free ? '' : 'noch <b class="num mono w-left" id="w-left">0:00</b>'}</span>
       </div>
-      <div class="scene-wrap" style="position:relative"><div id="w-scene"></div></div>
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">
-        <div>
-          <div class="w-rpm num" id="w-rpm">0</div>
-          <div class="w-hint" id="w-hint">Tritt los, um zu starten</div>
-        </div>
-        <div class="w-target">${icon('target', 'sm')} Ziel<b class="num" id="w-target">${free ? 'frei' : '–'}</b></div>
+      ${free ? '' : '<div class="w-progress"><i id="w-prog-bar"></i></div>'}
+      <div class="w-state" id="w-state" style="margin-top:22px">Tritt los, um zu starten</div>
+      <div class="w-rpm num" id="w-rpm">0</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:12px">
+        <div class="w-target">Ziel <b class="num" id="w-target" style="display:inline;font-size:inherit">${free ? 'frei' : '–'}</b>${free ? '' : ' rpm'}</div>
+        <div class="w-hint" id="w-hint"></div>
       </div>
     </div>
     <div class="w-side">
       <div id="w-banner"></div>
-      <div class="card gauge-card">
+      <div class="gauge-card">
         <div class="gauge" role="img" id="w-gauge" aria-label="Trittfrequenz">
           <div class="band" id="w-band" style="${free ? 'display:none' : ''}"></div>
           <div class="needle" id="w-needle" style="left:0%"></div>
         </div>
         <div class="ticks num"><span>50</span><span>70</span><span>90</span><span>110</span><span>130</span></div>
       </div>
-      <div class="card chart-card">
+      <div class="chart-card">
         <div class="chart-head">
-          <span class="chart-title">${icon('activity')}Verlauf</span>
-          <span class="chart-next muted" id="w-next"></span>
+          <span class="chart-title" id="w-next"></span>
         </div>
         <div class="chart-wrap">
           <svg class="chart" id="w-chart" viewBox="0 0 ${W} 70" preserveAspectRatio="none" role="img" aria-label="Bisheriger Verlauf der Trittfrequenz">
             ${bands}
-            <polyline id="w-line" fill="none" stroke="#1e2a24" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points=""/>
-            <line id="w-now" x1="0" x2="0" y1="0" y2="70" stroke="#1e2a24" stroke-width="1" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
+            <polyline id="w-line" fill="none" stroke="#0b0c0a" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" points=""/>
+            <line id="w-now" x1="0" x2="0" y1="0" y2="70" stroke="#ffffff" stroke-width="2" vector-effect="non-scaling-stroke"/>
           </svg>
           <i class="now-dot" id="w-dot" hidden></i>
         </div>
@@ -725,8 +715,8 @@ function screenWorkout() {
         <div><span class="m-label">${icon('flame')}<small>kcal</small></span><b id="w-kcal">0</b></div>
       </div>
       <div class="row2 push">
-        <button class="btn" data-act="pause" id="w-pause">${icon('pause')}Pause</button>
-        <button class="btn primary" data-act="finish">${icon('stop')}Beenden</button>
+        <button class="btn" data-act="finish">${icon('stop')}Beenden</button>
+        <button class="btn primary" data-act="pause" id="w-pause">${icon('pause')}Pause</button>
       </div>
     </div>
   </div>`;
@@ -745,39 +735,45 @@ function updateWorkout() {
 
   $('w-elapsed').textContent = fmtTime(ride.t);
   $('w-rpm').textContent = cad;
+  $('w-rpm').classList.toggle('long', cad >= 100);
+  let flood = FLOOD.zone;
+  if (!ride.started || ride.paused) flood = FLOOD.idle;
+  else if (phase && cad < phase.lo) flood = FLOOD.slow;
+  else if (phase && cad > phase.hi) flood = FLOOD.fast;
+  setFlood(flood);
   if (phase) {
-    $('w-hero').style.background = phase.color;
-    $('w-phase').innerHTML = `${icon('bolt', 'sm')}<span>Phase ${i + 1} · ${esc(phase.name)}</span>`;
+    $('w-phase').textContent = `${phase.name} · ${i + 1}/${ride.plan.length}`;
     $('w-left').textContent = fmtTime(phase.end - ride.t);
+    $('w-prog-bar').style.width = `${Math.min(100, ((ride.t - phase.start) / Math.max(1, phase.seconds)) * 100)}%`;
     $('w-target').textContent = `${phase.lo}–${phase.hi}`;
     const band = $('w-band');
     band.style.left = `${pct(phase.lo)}%`;
     band.style.width = `${pct(phase.hi) - pct(phase.lo)}%`;
-    band.style.background = phase.color;
     const left = phase.end - ride.t;
     $('w-next').innerHTML = next
-      ? `<i class="dot-c" style="background:${next.color}"></i>${left <= 10 ? 'Gleich' : 'Danach'}: ${esc(next.name)} ${next.lo}–${next.hi}${left <= 10 ? ` in ${fmtTime(left)}` : ''}`
+      ? `${left <= 10 ? 'Gleich' : 'Danach'}: ${esc(next.name)} ${next.lo}–${next.hi}${left <= 10 ? ` in ${fmtTime(left)}` : ''}`
       : 'Letzte Phase';
     ride.plan.forEach((p, k) => {
       const r = document.querySelector(`[data-band="${k}"]`);
-      if (r) r.setAttribute('opacity', k < i ? 0.5 : k === i ? 1 : 0.3);
+      if (r) r.setAttribute('opacity', k < i ? 0.35 : k === i ? 0.7 : 0.15);
     });
   } else {
-    $('w-hero').style.background = SCENES[sceneFor(cad)]?.far || 'var(--lime)';
-    $('w-phase').innerHTML = `${icon('bike', 'sm')}<span>Frei fahren</span>`;
+    $('w-phase').textContent = 'Frei fahren';
     $('w-next').textContent = '';
   }
   $('w-gauge').setAttribute('aria-label', `Trittfrequenz ${cad} rpm${phase ? `, Ziel ${phase.lo} bis ${phase.hi}` : ''}`);
   $('w-needle').style.left = `${pct(cad)}%`;
 
-  let hint;
-  if (!ride.started) hint = 'Tritt los, um zu starten';
-  else if (ride.paused) hint = 'Pausiert';
-  else if (!phase) hint = `${icon('bike', 'sm')} ${SCENES[sceneFor(cad)].name}`;
-  else if (inZone) hint = `${icon('check', 'sm')} schön im Ziel`;
-  else if (cad < phase.lo) hint = `${icon('up', 'sm')} etwas schneller`;
-  else hint = `${icon('down', 'sm')} etwas ruhiger`;
-  $('w-hint').innerHTML = hint;
+  let label;
+  let hint = '';
+  if (!ride.started) label = 'Tritt los, um zu starten';
+  else if (ride.paused) label = 'Pausiert';
+  else if (!phase) label = `${icon('bike')}Frei fahren`;
+  else if (inZone) { label = `${icon('check')}Im Ziel`; hint = 'halten'; }
+  else if (cad < phase.lo) { label = `${icon('up')}Etwas schneller`; hint = `+${phase.lo - cad} rpm`; }
+  else { label = `${icon('down')}Etwas ruhiger`; hint = `−${cad - phase.hi} rpm`; }
+  $('w-state').innerHTML = label;
+  $('w-hint').textContent = hint;
 
   const speed = liveSpeed(cad);
   $('w-speed').textContent = de(ride.paused || !ride.started ? 0 : speed);
@@ -801,17 +797,10 @@ function updateWorkout() {
     ? `<div class="banner">${icon('wifiOff')}<span>Verbindung zum Rad verloren</span><button data-act="reconnect">Neu verbinden</button></div>`
     : '';
 
-  const sc = scenes[0];
-  if (sc) { sc.setRpm(cad); sc.setPaused(ride.paused || !ride.started); }
 }
 
 // ---------- pause overlay ----------
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
-
-function lastMovingCadence(ride) {
-  for (let k = ride.samples.length - 1; k >= 0; k--) if (ride.samples[k].cadence > 0) return ride.samples[k].cadence;
-  return 0;
-}
 
 function trapFocus(e) {
   if (e.key !== 'Tab') return;
@@ -828,7 +817,6 @@ function openPause() {
   const ride = state.ride;
   const phase = currentPhase(ride);
   const next = phase ? ride.plan[ride.plan.indexOf(phase) + 1] : null;
-  const cad = lastMovingCadence(ride);
   const avg = ride.samples.length ? Math.round(ride.samples.reduce((a, x) => a + x.cadence, 0) / ride.samples.length) : 0;
   const total = ride.plan.length ? ` von ${fmtTime(ride.total)}` : ' gefahren';
   overlayReturnFocus = document.activeElement;
@@ -838,40 +826,33 @@ function openPause() {
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-labelledby', 'p-title');
   overlay.innerHTML = `<div class="overlay-inner">
-    <div class="topbar"><span class="chip" style="background:var(--amber)">${icon('pause', 'sm')}Pausiert seit <b class="num" id="p-for">0:00</b></span>
-    <span class="label num" style="font-size:15px">${fmtTime(ride.t)}${total}</span></div>
-    <div class="pause-scene">
-      <div id="p-scene" style="position:absolute;inset:0"></div>
-      <div style="position:absolute;inset:0;background:rgba(239,233,223,0.55)"></div>
-      <div class="pause-copy">
-        <div class="pause-mark">${icon('pause', '', 'style="width:44px;height:44px"')}</div>
-        <h1 id="p-title" style="font-size:56px;line-height:1">Pause</h1>
-        <p style="margin:0;padding:0 28px;font-size:16px;font-weight:600;line-height:1.35">${ride.auto ? 'Tritt einfach weiter – es geht automatisch weiter.' : 'Durchatmen. Trinken. Weiter, wenn du bereit bist.'}</p>
-      </div>
+    <div class="topbar"><span style="font-size:15px;font-weight:800">Pausiert seit <b class="num mono" id="p-for">0:00</b></span>
+    <span class="num mono" style="font-size:14px">${fmtTime(ride.t)}${total}</span></div>
+    <div style="margin-top:auto;padding-top:24px">
+      <div class="pause-mark" style="width:64px;height:64px">${icon('pause', '', 'style="width:30px;height:30px"')}</div>
+      <p style="margin:18px 0 0;font-size:20px;font-weight:800;line-height:1.25">${ride.auto ? 'Tritt einfach weiter –<br>es geht automatisch weiter.' : 'Durchatmen. Trinken.<br>Weiter, wenn du bereit bist.'}</p>
+      <h1 id="p-title" class="p-big">Pause</h1>
     </div>
     ${phase ? `<div class="card" style="display:flex;align-items:center;gap:12px">
-      <span style="width:40px;height:40px;border-radius:999px;background:${phase.color};display:flex;align-items:center;justify-content:center;flex-shrink:0">${icon('bolt')}</span>
-      <span style="flex:1;min-width:0"><b style="display:block;font-size:16px">Phase ${ride.plan.indexOf(phase) + 1} · ${esc(phase.name)}</b>
+      <span style="flex:1;min-width:0"><b style="display:block;font-size:18px;font-weight:900">Phase ${ride.plan.indexOf(phase) + 1} · ${esc(phase.name)}</b>
       <span class="label num" style="font-size:14px">Ziel ${phase.lo}–${phase.hi} rpm · noch ${fmtTime(phase.end - ride.t)}</span></span>
-      ${next ? `<span class="label" style="text-align:right">danach<br><span style="color:var(--ink)">${esc(next.name)}</span></span>` : ''}
+      ${next ? `<span class="label" style="text-align:right">danach<br><b style="color:var(--dark);font-size:16px">${esc(next.name)}</b></span>` : ''}
     </div>` : ''}
-    <div class="metrics num">
-      <div><b>${de(ride.distance / 1000, 2)}</b><small>km bisher</small></div>
-      <div><b>${avg}</b><small>Ø rpm</small></div>
-      <div><b>${ride.plan.length && ride.t ? `${Math.round((ride.inZone / ride.t) * 100)} %` : '–'}</b><small>im Ziel</small></div>
+    <div class="metrics num" style="text-align:left">
+      <div style="align-items:flex-start"><b>${de(ride.distance / 1000, 2)}</b><small>km bisher</small></div>
+      <div style="align-items:flex-start"><b>${avg}</b><small>Ø rpm</small></div>
+      <div style="align-items:flex-start"><b>${ride.plan.length && ride.t ? `${Math.round((ride.inZone / ride.t) * 100)} %` : '–'}</b><small>im Ziel</small></div>
     </div>
-    <p class="label" style="margin:0 4px;display:flex;align-items:center;gap:8px">${icon('info', 'sm')}Pausiert automatisch, wenn du aufhörst zu treten.</p>
-    <div class="push" style="display:flex;flex-direction:column;gap:10px">
-      <button class="btn primary big" data-act="resume">${icon('play')}Weiterfahren</button>
-      <button class="btn" data-act="finish" style="height:52px">${icon('stop')}Training beenden</button>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+      <button class="btn big" data-act="resume" style="background:var(--lime);color:var(--dark)">${icon('play')}Weiterfahren</button>
+      <button class="btn outline" data-act="finish" style="height:56px;color:var(--dark)">${icon('stop')}Training beenden</button>
     </div>
   </div>`;
   overlay.addEventListener('click', onClick);
   overlay.addEventListener('keydown', trapFocus);
   document.body.appendChild(overlay);
   app.inert = true;
-  overlayScene = createScene(overlay.querySelector('#p-scene'), { rider: 'zufall', rpm: cad, scene: sceneFor(cad), label: false });
-  overlayScene.setPaused(true);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', FLOOD.pause);
   overlay.querySelector('[data-act=resume]').focus();
 }
 
@@ -882,8 +863,6 @@ function updatePauseOverlay() {
 
 function closeOverlay() {
   if (!overlay) return;
-  overlayScene?.destroy();
-  overlayScene = null;
   overlay.remove();
   overlay = null;
   app.inert = false;
@@ -901,25 +880,18 @@ function screenEnd() {
       : better > 0 ? { t: 'Neuer Bestwert', s: `${r.inZonePct} % im Ziel – ${better} % mehr als bisher` }
         : { t: `${r.inZonePct} % im Ziel`, s: `Bestwert bleibt ${r.previousBest} %` };
   return `
-  <div class="hero" style="padding:0;height:330px">
-    <div id="e-scene" style="position:absolute;inset:0"></div>
-    <div style="position:absolute;left:20px;right:20px;top:20px;display:flex;justify-content:space-between;align-items:flex-start">
-      <div><div style="font-size:15px;font-weight:600">${esc(r.title)} · ${fmtTime(r.seconds)}</div>
-      <h1 class="rise" style="margin-top:6px;font-size:48px;line-height:.95">Geschafft.</h1></div>
-      <div class="pop" style="width:56px;height:56px;border-radius:999px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center">${icon('check', '', 'style="width:28px;height:28px"')}</div>
-    </div>
+  <div class="topbar"><span style="font-size:15px;font-weight:800">${esc(r.title)}</span><span class="mono" style="font-size:14px">${fmtTime(r.seconds)}</span></div>
+  <div style="margin-top:auto;padding-top:20px">
+    <span class="pop" style="display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;background:var(--dark);color:var(--lime);font-size:14px;font-weight:800">${icon('trophy', 'sm')}${badge.t}</span>
+    <h1 class="rise e-big" style="margin-top:14px">Ge&shy;schafft.</h1>
+    <p class="rise" style="margin:12px 0 0;font-size:20px;font-weight:800;line-height:1.25;animation-delay:250ms">${badge.s}</p>
   </div>
-  <div class="card rise" style="background:var(--lime);display:flex;align-items:center;gap:12px;animation-delay:350ms">
-    <span style="width:40px;height:40px;border-radius:999px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center;flex-shrink:0">${icon('trophy')}</span>
-    <span><b style="display:block;font-size:16px">${badge.t}</b><span style="font-size:14px;font-weight:600">${badge.s}</span></span>
+  <div class="metrics num rise" style="text-align:left;margin-top:18px;padding-top:16px;border-top:1.5px solid rgba(11,12,10,.2);animation-delay:400ms">
+    <div style="align-items:flex-start"><b style="font-size:30px">${de(r.distance / 1000)}</b><small>km</small></div>
+    <div style="align-items:flex-start"><b style="font-size:30px">${r.avgCadence}</b><small>Ø rpm</small></div>
+    <div style="align-items:flex-start"><b style="font-size:30px">${r.kcal}</b><small>kcal</small></div>
   </div>
-  <div class="stat-grid num rise" style="animation-delay:500ms">
-    <div class="stat"><span class="label">Distanz</span><b>${de(r.distance / 1000)} <small>km</small></b></div>
-    <div class="stat"><span class="label">Ø Trittfrequenz</span><b>${r.avgCadence} <small>rpm</small></b></div>
-    <div class="stat"><span class="label">Kalorien</span><b>${r.kcal} <small>kcal</small></b></div>
-    <div class="stat"><span class="label">Szenen</span><b>${r.scenes} <small>von 6</small></b></div>
-  </div>
-  <div class="push rise" style="display:flex;flex-direction:column;gap:10px;animation-delay:650ms">
+  <div class="push rise" style="display:flex;flex-direction:column;gap:10px;animation-delay:550ms">
     <button class="btn primary big" data-act="go" data-arg="summary">${icon('activity')}Auswertung ansehen</button>
     <button class="btn" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>
   </div>`;
@@ -934,7 +906,7 @@ function rideCard(r, bestByProgram, selected = false) {
     <button class="ride" data-act="open" data-arg="${esc(r.id)}"${selected ? ' aria-current="true"' : ''}>
       <span class="ride-head">
         <span class="ride-title"><b>${esc(r.title)}</b>${best ? '<span class="pill">Bestwert</span>' : ''}</span>
-        <span class="ride-pct num">${r.inZonePct != null ? `<b>${r.inZonePct} %</b><small>im Ziel</small>` : `<b>Ø ${r.avgCadence}</b><small>rpm</small>`}</span>
+        <span class="ride-pct num">${r.inZonePct != null ? `<b class="${r.inZonePct < 75 ? 'low' : ''}">${r.inZonePct} %</b><small>im Ziel</small>` : `<b>Ø ${r.avgCadence}</b><small>rpm</small>`}</span>
       </span>
       <span class="label">${fmtDate(r.date)} · ${fmtTime(r.seconds)}</span>
       ${bars ? `<span class="ride-bars" aria-hidden="true">${bars}</span>` : ''}
@@ -1001,7 +973,7 @@ function screenHistory() {
   <div class="hero" style="background:var(--lime);display:flex;justify-content:space-between;align-items:flex-end;min-height:130px">
     <div>
       <div style="font-size:14px;font-weight:600">${new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(now)}</div>
-      <div class="num" style="font-size:48px;font-weight:800;line-height:.95;letter-spacing:-.04em;margin-top:4px">${month.length}</div>
+      <div class="num" style="font-size:72px;font-weight:900;line-height:.85;letter-spacing:-.06em;margin-top:4px">${month.length}</div>
       <div style="font-size:15px;font-weight:600">${month.length === 1 ? 'Fahrt' : 'Fahrten'}</div>
     </div>
     <div class="num" style="text-align:right;font-size:14px;font-weight:600;line-height:1.5">
@@ -1027,7 +999,7 @@ function screenHistory() {
 function summaryParts(r, wide = false) {
   const total = r.plan.length ? r.plan[r.plan.length - 1].end : Math.max(60, r.seconds);
   const Y = (c) => (120 - ((Math.max(50, Math.min(120, c)) - 50) / 70) * 120).toFixed(1);
-  const bands = r.plan.map((p) => `<rect x="${p.start}" y="${Y(p.hi)}" width="${Math.max(1, p.end - p.start - total * 0.003)}" height="${(Y(p.lo) - Y(p.hi)).toFixed(1)}" fill="${p.color}"/>`).join('');
+  const bands = r.plan.map((p) => `<rect x="${p.start}" y="${Y(p.hi)}" width="${Math.max(1, p.end - p.start - total * 0.003)}" height="${(Y(p.lo) - Y(p.hi)).toFixed(1)}" fill="#c8f53c" opacity="0.22"/>`).join('');
   const line = r.history.map(([t, c]) => `${t},${Y(c)}`).join(' ');
   // aggregate compliance per phase type (keeps Tabata readable)
   const rows = [];
@@ -1056,7 +1028,7 @@ function summaryParts(r, wide = false) {
         <div class="num sum-pct">${r.inZonePct ?? r.avgCadence}<span>${r.inZonePct != null ? '%' : ''}</span></div>
         <div style="margin-top:6px;font-size:15px;font-weight:600">${r.inZonePct != null ? 'der Zeit im Ziel' : 'Ø rpm'}</div>
       </div>
-      ${wide ? metrics : `<div style="width:56px;height:56px;border-radius:999px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center">${icon('check', '', 'style="width:28px;height:28px"')}</div>`}
+      ${wide ? metrics : `<div style="width:56px;height:56px;border-radius:999px;background:var(--dark);color:var(--lime);display:flex;align-items:center;justify-content:center">${icon('check', '', 'style="width:28px;height:28px"')}</div>`}
     </div>
   </div>`;
   const chart = `
@@ -1067,7 +1039,7 @@ function summaryParts(r, wide = false) {
     </div>
     <svg viewBox="0 0 ${total} 120" preserveAspectRatio="none" role="img" aria-label="Trittfrequenz über die Fahrt">
       ${bands}
-      <polyline fill="none" stroke="#1e2a24" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="${line}"/>
+      <polyline fill="none" stroke="#c8f53c" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="${line}"/>
     </svg>
     <div class="ticks num" style="margin-top:6px"><span>0</span><span>${fmtTime(total / 2)}</span><span>${fmtTime(total)}</span></div>
   </div>`;
@@ -1078,7 +1050,7 @@ function summaryParts(r, wide = false) {
       const shown = x.total ? `${p} %` : '–';
       return `<div class="comp-row num"><i class="dot-c" style="background:${x.color};width:10px;height:10px"></i>
         <span style="width:124px;white-space:nowrap">${x.name} <span class="muted">${x.target}</span></span>
-        <span class="bar"><i style="width:${p}%;background:${x.color}"></i></span><b style="width:40px;text-align:right">${shown}</b></div>`;
+        <span class="bar"><i style="width:${p}%;background:${p >= 75 ? 'var(--lime)' : 'var(--orange)'}"></i></span><b class="mono" style="width:44px;text-align:right">${shown}</b></div>`;
     }).join('')}
   </div>` : '';
   return { hero, metrics, chart, phases };
@@ -1180,17 +1152,11 @@ function render() {
 function mountScreen() {
   if (state.screen === 'log') state.logTimer = setInterval(updateLog, 1000);
   if (state.screen === 'workout') {
-    mountScene(document.getElementById('w-scene'), { rider: 'zufall', rpm: 0, label: true });
-    // Only position it: cssText would wipe the scene colours (--frame, --accent) set by the scene.
-    Object.assign(document.getElementById('w-scene').style, { position: 'absolute', inset: '0' });
     roundBands();
     updateWorkout();
     if (state.ride.paused) openPause();
   }
-  if (state.screen === 'end') {
-    const sc = mountScene(document.getElementById('e-scene'), { rider: 'zufall', rpm: 40, scene: 'warm', label: false });
-    sc.setRpm(40);
-  }
+  if (state.screen === 'end') setFlood(FLOOD.zone);
 }
 
 const actions = {
