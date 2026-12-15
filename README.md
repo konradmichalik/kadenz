@@ -2,6 +2,9 @@
 
 Indoor cycling apps tend to steer by power or resistance. kadenz. steers by **cadence**: a dependency-free PWA for exercise bikes that speak Bluetooth FTMS (Fitness Machine Service), where every phase has a target rpm range. Built against the data layout of a MERACH S26S; other FTMS bikes should work but are untested.
 
+> [!WARNING]
+> kadenz. is a private hobby project, built for my own exercise bike. It comes without support, guarantees or a release schedule, and parts of it (like the MERACH vendor channel) are reverse-engineered and may break with other bikes or firmware. Feel free to use or fork it, but at your own risk.
+
 ## ✨ Features
 
 - **Cadence programs**: Intervals, Pyramid, Endurance, Tabata, Cadence ladder and free ride. Phases carry a target rpm range and a resistance knob hint.
