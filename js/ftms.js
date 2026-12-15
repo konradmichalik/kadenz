@@ -136,10 +136,11 @@ export function parseMerachFrame(dv) {
  * within about one crank turn instead of the bike's 4–10 s smoothing.
  */
 export class RevolutionCadence {
-  constructor() { this.marks = []; this.last = null; }
+  constructor() { this.marks = []; this.last = null; this.resetAt = 0; }
   update(revs, t) {
     if (this.last == null || revs < this.last || revs - this.last > 20) {
       // first value, counter reset or jump: start over
+      if (this.last != null) this.resetAt = t;
       this.marks = [];
     } else if (revs > this.last) {
       this.marks.push({ revs, t });
@@ -147,6 +148,12 @@ export class RevolutionCadence {
     }
     this.last = revs;
   }
+  /**
+   * True shortly after the bike reset its counter (it does so on its own, even
+   * while pedalling). A 0 then only means "not measured yet", not "stopped".
+   */
+  settling(t) { return !!this.resetAt && t - this.resetAt < 6000 && this.marks.length < 2; }
+
   /** Cadence in rpm at time t; 0 when the crank has stopped. */
   value(t) {
     const m = this.marks;
@@ -330,7 +337,10 @@ export class FtmsBike extends EventTarget {
     // Cadence from the crank counter, twice a second (FTMS only sends once a second).
     this.merachTimer = setInterval(() => {
       if (!this.merachActive()) return;
-      const cadence = this.merach.cadence.value(Date.now());
+      const now = Date.now();
+      const cadence = this.merach.cadence.value(now);
+      // After a counter reset, stay quiet until two new turns are counted; the app holds the last value.
+      if (cadence === 0 && this.merach.cadence.settling(now)) return;
       this.dispatchEvent(new CustomEvent('data', { detail: { cadence, exact: true } }));
     }, 500);
   }

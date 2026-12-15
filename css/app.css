@@ -175,7 +175,8 @@ input[type=range] { width: 100%; height: 32px; margin: 6px 0 0; accent-color: va
 
 /* pause overlay */
 .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(239, 233, 223, 0.86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; justify-content: center; }
-.overlay-inner { width: 100%; max-width: 520px; padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.overlay { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.overlay-inner { min-height: 100%; height: max-content; width: 100%; max-width: 520px; padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .pause-mark { width: 96px; height: 96px; border-radius: 999px; background: var(--ink); color: var(--card); display: flex; align-items: center; justify-content: center; animation: breathe 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
 @keyframes breathe { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.06) } }
 
@@ -337,4 +338,13 @@ input[type=range] { width: 100%; height: 32px; margin: 6px 0 0; accent-color: va
   margin: 0; background: var(--ink); color: #e8efe9; border-radius: 16px; padding: 12px;
   font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all;
   max-height: 46vh; overflow: auto; user-select: text; -webkit-user-select: text;
+}
+
+/* pause: keep "Weiterfahren" and "Beenden" on screen on short phones */
+.pause-scene { position: relative; border-radius: 32px; overflow: hidden; height: clamp(170px, 36vh, 330px); flex-shrink: 0; }
+.pause-scene .pause-copy { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+@media (max-height: 760px) {
+  .pause-scene .pause-mark { width: 64px; height: 64px; }
+  .pause-scene .pause-mark svg { width: 30px !important; height: 30px !important; }
+  .pause-scene h1 { font-size: 40px !important; }
 }
