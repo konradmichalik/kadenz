@@ -9,7 +9,7 @@ Indoor cycling apps tend to steer by power or resistance. kadenz. steers by **ca
 
 - **Cadence programs**: Intervals, Pyramid, Endurance, Tabata, Cadence ladder and free ride. Phases carry a target rpm range and a resistance knob hint.
 - **Adjustable**: 15 to 60 minutes for scalable programs, intensity shifts targets by ±5 rpm.
-- **Live screen**: cadence, target gauge, history chart, speed, distance, calories, plus an animated landscape that follows your cadence.
+- **Live screen**: the whole screen shows where you are – lime in the target zone, blue when you should pedal faster, orange when you should ease off. Very large cadence, target gauge, workout profile with history, speed, distance, calories.
 - **Hands-free**: auto-pause when you stop pedalling, phase-change beeps, screen wake lock.
 - **After the ride**: time in zone per phase, ride history screen (`localStorage`, last 100 rides), FIT export for Strava, Garmin Connect or intervals.icu.
 - **Phone and tablet**: portrait phone layout, landscape tablet layout (history as list and detail side by side), installable, offline after the first visit.
@@ -63,8 +63,8 @@ Please have a look at [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## 💎 Credits
 
-Icons: [Tabler Icons](https://tabler.io/icons) (MIT). Font: Bricolage Grotesque, self-hosted in `fonts/` ([OFL](fonts/OFL.txt)).
+Icons: [Tabler Icons](https://tabler.io/icons) (MIT). Fonts: Inter Tight and Geist Mono, self-hosted in `fonts/` ([OFL](fonts/OFL-InterTight.txt), [OFL](fonts/OFL-GeistMono.txt)).
 
 ## ⭐ License
 
-This project is licensed under the [MIT License](LICENSE). The bundled font keeps its own [OFL](fonts/OFL.txt) license.
+This project is licensed under the [MIT License](LICENSE). The bundled fonts keep their own OFL licenses.
