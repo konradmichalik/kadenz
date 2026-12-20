@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=21';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=21';
-import { icon } from './icons.js?v=21';
-import { encodeFit } from './fit.js?v=21';
-import { SUGGESTED_VIDEOS, parseYouTubeId, RideVideo } from './video.js?v=21';
-import { store } from './store.js?v=21';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=23';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=23';
+import { icon } from './icons.js?v=23';
+import { encodeFit } from './fit.js?v=23';
+import { SUGGESTED_VIDEOS, parseYouTubeId, RideVideo } from './video.js?v=23';
+import { store } from './store.js?v=23';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -69,8 +69,8 @@ function errorScreen(err) {
   </div>
   <div class="card"><span class="label">Fehler · Version ${esc(APP_VERSION)}</span><p style="margin:4px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere">${esc(err?.message || err)}</p></div>
   <div class="push" style="display:flex;flex-direction:column;gap:10px">
-    ${riding ? `<button class="btn primary cta" data-act="go" data-arg="workout">${icon('bike')}Zurück zum Training</button>` : `<button class="btn primary cta" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>`}
-    <button class="btn" data-act="reload">${icon('refresh')}App neu laden</button>
+    ${riding ? `<button type="button" class="btn primary cta" data-act="go" data-arg="workout">${icon('bike')}Zurück zum Training</button>` : `<button type="button" class="btn primary cta" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>`}
+    <button type="button" class="btn" data-act="reload">${icon('refresh')}App neu laden</button>
   </div>`;
 }
 
@@ -483,17 +483,17 @@ function downloadFit(summary) {
 // ---------- screens ----------
 function statusChip() {
   if (state.bikeStatus === 'connected') {
-    return `<button class="chip chip-status" data-act="go" data-arg="connect">${icon('bluetooth', 'sm')}<span class="chip-text">${esc(state.demo ? 'Demo-Rad' : state.bike.name)} verbunden</span></button>`;
+    return `<button type="button" class="chip chip-status" data-act="go" data-arg="connect">${icon('bluetooth', 'sm')}<span class="chip-text">${esc(state.demo ? 'Demo-Rad' : state.bike.name)} verbunden</span></button>`;
   }
-  return `<button class="chip" data-act="go" data-arg="connect" style="background:#f49a9a">${icon('bluetooth', 'sm')}Nicht verbunden</button>`;
+  return `<button type="button" class="chip" data-act="go" data-arg="connect" style="background:#f49a9a">${icon('bluetooth', 'sm')}Nicht verbunden</button>`;
 }
 
 function connectCard(st, feats) {
   const connected = st === 'connected';
   const api = !!bluetoothApi();
   const action = connected
-    ? `<button class="link-btn" data-act="disconnect">${icon('appOff', 'sm')}Trennen</button>`
-    : st === 'error' ? `<button class="link-btn" data-act="connect">${icon('refresh', 'sm')}Neu suchen</button>` : '';
+    ? `<button type="button" class="link-btn" data-act="disconnect">${icon('appOff', 'sm')}Trennen</button>`
+    : st === 'error' ? `<button type="button" class="link-btn" data-act="connect">${icon('refresh', 'sm')}Neu suchen</button>` : '';
   let body;
   if (connected) {
     body = `
@@ -509,8 +509,8 @@ function connectCard(st, feats) {
     <div class="btn sm tonal" role="status">${icon('loader', 'sm spin')}Verbinde …</div>`;
   } else {
     body = `
-    <button class="btn primary sm" data-act="connect" ${api ? '' : 'disabled'}>${icon('plug')}Rad suchen &amp; verbinden</button>
-    <button class="btn sm tonal" data-act="demo">Ohne Rad ausprobieren (Demo)</button>`;
+    <button type="button" class="btn primary sm" data-act="connect" ${api ? '' : 'disabled'}>${icon('plug')}Rad suchen &amp; verbinden</button>
+    <button type="button" class="btn sm tonal" data-act="demo">Ohne Rad ausprobieren (Demo)</button>`;
   }
   return `
   <div class="card devices">
@@ -556,13 +556,13 @@ function screenConnect() {
   <div class="card diag">
     <label class="diag-row"><input type="checkbox" data-act="diagnostics" ${store.settings.diagnostics ? 'checked' : ''}>
       <span><b>Diagnose-Modus</b><br><span class="label">Schreibt beim nächsten Verbinden alle Bluetooth-Pakete mit – auch die Merach-eigenen Kanäle.</span></span></label>
-    <button class="link-btn" data-act="go" data-arg="log">${icon('activity', 'sm')}Bluetooth-Protokoll ansehen</button>
+    <button type="button" class="link-btn" data-act="go" data-arg="log">${icon('activity', 'sm')}Bluetooth-Protokoll ansehen</button>
   </div>
   <p class="app-version">Version ${esc(APP_VERSION)}</p>
   <div class="push">
     ${connected
-      ? `<button class="btn primary cta" data-act="go" data-arg="home" style="width:100%">${icon('play')}Weiter zu den Programmen</button>`
-      : '<button class="btn cta" disabled style="width:100%">Erst das Rad verbinden</button>'}
+      ? `<button type="button" class="btn primary cta" data-act="go" data-arg="home" style="width:100%">${icon('play')}Weiter zu den Programmen</button>`
+      : '<button type="button" class="btn cta" disabled style="width:100%">Erst das Rad verbinden</button>'}
   </div>`;
 }
 
@@ -579,11 +579,11 @@ function screenHome() {
   </div>
   <div style="display:flex;justify-content:space-between;align-items:flex-end;padding:14px 4px 4px">
     <h1 style="font-size:52px;line-height:.92">Heute</h1>
-    <button class="chip" style="background:transparent;color:var(--ink)" data-act="go" data-arg="modes">${icon('grid', 'sm')}Alle Modi</button>
+    <button type="button" class="chip" style="background:transparent;color:var(--ink)" data-act="go" data-arg="modes">${icon('grid', 'sm')}Alle Modi</button>
   </div>
   <div style="display:flex;flex-direction:column;gap:10px">
     ${mains.map((p) => `
-      <button class="program" style="background:${tint[p.id]}" aria-pressed="${p.id === state.programId}" data-act="pick" data-arg="${p.id}">
+      <button type="button" class="program" style="background:${tint[p.id]}" aria-pressed="${p.id === state.programId}" data-act="pick" data-arg="${p.id}">
         <span class="program-head">
           <span style="display:flex;flex-direction:column;text-align:left;gap:6px">
             <span class="program-title">${esc(p.title)}</span>
@@ -593,21 +593,22 @@ function screenHome() {
         <span class="profile">${profileBars(p, p.baseMinutes, 1)}</span>
       </button>`).join('')}
   </div>
-  ${last ? `<button class="last-link" data-act="go" data-arg="history" style="justify-content:space-between;width:100%;padding:12px 4px 0;border-top:1px solid var(--track);margin-top:6px">
+  ${last ? `<button type="button" class="last-link" data-act="go" data-arg="history" style="justify-content:space-between;width:100%;padding:12px 4px 0;border-top:1px solid var(--track);margin-top:6px">
     <span style="text-align:left"><span class="label" style="display:block">Letzte Fahrt · ${fmtDate(last.date)}</span><b style="font-size:19px;font-weight:900">${esc(last.title)} · ${last.inZonePct != null ? `${last.inZonePct} % im Ziel` : `Ø ${last.avgCadence} rpm`}</b></span>${icon('chevronRight')}</button>` : ''}
-  <button class="btn primary cta push" data-act="detail" data-arg="${sel.id}">${icon('play')}${esc(sel.title)} anpassen &amp; starten</button>`;
+  <button type="button" class="btn primary cta push" data-act="detail" data-arg="${sel.id}">${icon('play')}${esc(sel.title)} anpassen &amp; starten</button>`;
 }
 
 function screenModes() {
   const tile = (act, arg, bubble, ic, title, text, opts = '') => `
-    <button class="tile ${opts}" ${act ? `data-act="${act}" data-arg="${arg}"` : 'aria-disabled="true"'}>
+    <button type="button" class="tile ${opts}" ${act ? `data-act="${act}" data-arg="${arg}"` : 'aria-disabled="true"'}>
       <span class="bubble" style="background:${bubble}">${icon(ic, '', 'style="color:#0b0c0a"')}</span>
       <b>${title}</b><small>${text}</small>
     </button>`;
   return `
-  <div class="topbar" style="justify-content:flex-start">
-    <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
+  <div class="topbar">
+    <button type="button" class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <span class="label" style="font-size:15px">Alle Modi</span>
+    <span style="width:44px"></span>
   </div>
   <h1 style="font-size:44px;line-height:.95;margin:10px 4px 6px">Wie willst du<br>heute fahren?</h1>
   <div class="tiles">
@@ -631,7 +632,7 @@ function screenDetail() {
   const maxRpm = plan.reduce((a, p) => Math.max(a, p.hi), 0);
   return `
   <div class="topbar">
-    <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <button type="button" class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <span class="label" style="font-size:15px">Programm anpassen</span>
     <span style="width:44px"></span>
   </div>
@@ -652,10 +653,10 @@ function screenDetail() {
     <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600">${icon('clock')}Feste Dauer: ${fmtTime(total)} min</div>`}
     <div style="margin-top:12px;display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600">${icon('bolt')}Intensität</div>
     <div class="segmented" role="radiogroup" aria-label="Intensität" style="margin-top:8px">
-      ${['Leicht', 'Normal', 'Hart'].map((l, i) => `<button role="radio" aria-checked="${i === state.level}" data-act="level" data-arg="${i}">${l}</button>`).join('')}
+      ${['Leicht', 'Normal', 'Hart'].map((l, i) => `<button type="button" role="radio" aria-checked="${i === state.level}" data-act="level" data-arg="${i}">${l}</button>`).join('')}
     </div>
   </div>
-  <button class="card video-row" data-act="go" data-arg="videos">
+  <button type="button" class="card video-row" data-act="go" data-arg="videos">
     ${icon('video')}<span style="flex:1;min-width:0;text-align:left"><span class="label" style="display:block">Video neben deinen Werten</span>
     <b class="video-row-title">${esc(selectedVideo()?.title || 'Ohne Video')}</b></span>${icon('chevronRight')}
   </button>
@@ -667,7 +668,7 @@ function screenDetail() {
         <span class="cols"><span class="mono" style="width:44px;font-size:13px">${fmtTime(p.seconds)}</span><b class="mono" style="width:76px;text-align:right;font-size:13px;white-space:nowrap">${p.lo}–${p.hi}</b><span class="muted mono" style="width:40px">W ${p.knob}</span></span></div>`).join('')}
     </div>
   </div>
-  <button class="btn primary cta push" data-act="start" data-arg="${program.id}">${icon('play')}${total % 60 ? fmtTime(total) : Math.round(total / 60)} min starten</button>`;
+  <button type="button" class="btn primary cta push" data-act="start" data-arg="${program.id}">${icon('play')}${total % 60 ? fmtTime(total) : Math.round(total / 60)} min starten</button>`;
 }
 
 function screenWorkout() {
@@ -704,7 +705,7 @@ function screenWorkout() {
     <div class="topbar w-top">
       <span class="w-title">${wide ? wordmark(26) : icon('bluetooth')}<span class="w-prog">${esc(ride.program.title)}</span></span>
       <span class="w-meta">
-        <button class="icon-btn" data-act="sound" aria-label="Ton an/aus" id="w-sound">${icon(state.sound ? 'volume' : 'volumeOff')}</button>
+        <button type="button" class="icon-btn" data-act="sound" aria-label="Ton an/aus" id="w-sound">${icon(state.sound ? 'volume' : 'volumeOff')}</button>
         ${wide ? `<span class="w-bike">${icon('bluetooth')}${esc(state.demo ? 'Demo' : state.bike?.name ?? '')}</span>` : ''}
         <span class="num w-time mono"><span id="w-elapsed">0:00</span>${free ? '' : `<span class="w-total"> / ${fmtTime(ride.total)}</span>`}</span>
       </span>
@@ -738,8 +739,8 @@ function screenWorkout() {
         <div><span class="m-label">${icon('flame')}<small>kcal</small></span><b id="w-kcal">0</b></div>
       </div>
       <div class="row2 push">
-        <button class="btn" data-act="finish">${icon('stop')}Beenden</button>
-        <button class="btn primary" data-act="pause" id="w-pause">${icon('pause')}Pause</button>
+        <button type="button" class="btn" data-act="finish">${icon('stop')}Beenden</button>
+        <button type="button" class="btn primary" data-act="pause" id="w-pause">${icon('pause')}Pause</button>
       </div>
     </div>
   </div>`;
@@ -822,7 +823,7 @@ function updateWorkout() {
     if (n && video.ready && !video.failed && ride.started && !ride.paused) n.textContent = `Video ${String(video.rate).replace('.', ',')}× · folgt der Trittfrequenz`;
   }
   $('w-banner').innerHTML = ride.lost
-    ? `<div class="banner">${icon('wifiOff')}<span>Verbindung zum Rad verloren</span><button data-act="reconnect">Neu verbinden</button></div>`
+    ? `<div class="banner">${icon('wifiOff')}<span>Verbindung zum Rad verloren</span><button type="button" data-act="reconnect">Neu verbinden</button></div>`
     : '';
 
 }
@@ -873,8 +874,8 @@ function openPause() {
       <div style="align-items:flex-start"><b>${ride.plan.length && ride.t ? `${Math.round((ride.inZone / ride.t) * 100)} %` : '–'}</b><small>im Ziel</small></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
-      <button class="btn big" data-act="resume" style="background:var(--lime);color:var(--dark)">${icon('play')}Weiterfahren</button>
-      <button class="btn outline" data-act="finish" style="height:56px;color:var(--dark)">${icon('stop')}Training beenden</button>
+      <button type="button" class="btn big" data-act="resume" style="background:var(--lime);color:var(--dark)">${icon('play')}Weiterfahren</button>
+      <button type="button" class="btn outline" data-act="finish" style="height:56px;color:var(--dark)">${icon('stop')}Training beenden</button>
     </div>
   </div>`;
   overlay.addEventListener('click', onClick);
@@ -921,8 +922,8 @@ function screenEnd() {
     <div style="align-items:flex-start"><b style="font-size:30px">${r.kcal}</b><small>kcal</small></div>
   </div>
   <div class="push rise" style="display:flex;flex-direction:column;gap:10px;animation-delay:550ms">
-    <button class="btn primary big" data-act="go" data-arg="summary">${icon('activity')}Auswertung ansehen</button>
-    <button class="btn" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>
+    <button type="button" class="btn primary big" data-act="go" data-arg="summary">${icon('activity')}Auswertung ansehen</button>
+    <button type="button" class="btn" data-act="go" data-arg="home">${icon('home')}Zur Startseite</button>
   </div>`;
 }
 
@@ -932,7 +933,7 @@ function rideCard(r, bestByProgram, selected = false) {
     : '';
   const best = r.inZonePct != null && r.inZonePct === bestByProgram[r.programId]?.pct && bestByProgram[r.programId].count > 1;
   return `
-    <button class="ride" data-act="open" data-arg="${esc(r.id)}"${selected ? ' aria-current="true"' : ''}>
+    <button type="button" class="ride" data-act="open" data-arg="${esc(r.id)}"${selected ? ' aria-current="true"' : ''}>
       <span class="ride-head">
         <span class="ride-title"><b>${esc(r.title)}</b>${best ? '<span class="pill">Bestwert</span>' : ''}</span>
         <span class="ride-pct num">${r.inZonePct != null ? `<b class="${r.inZonePct < 75 ? 'low' : ''}">${r.inZonePct} %</b><small>im Ziel</small>` : `<b>Ø ${r.avgCadence}</b><small>rpm</small>`}</span>
@@ -987,7 +988,7 @@ function screenHistory() {
 
   const topbar = `
   <div class="topbar">
-    <button class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <button type="button" class="icon-btn" data-act="go" data-arg="home" aria-label="Zurück">${icon('chevronLeft')}</button>
     <h1 class="label" style="font-size:15px">Fahrten</h1>
     <span style="width:44px"></span>
   </div>`;
@@ -1018,8 +1019,8 @@ function screenHistory() {
       ${hero}
       <div class="hist-mid">${chart}${phases}</div>
       <div class="row2">
-        <button class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
-        <button class="btn primary" data-act="go" data-arg="home">${icon('check')}Fertig</button>
+        <button type="button" class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
+        <button type="button" class="btn primary" data-act="go" data-arg="home">${icon('check')}Fertig</button>
       </div>
     </div>
   </div>`;
@@ -1089,8 +1090,8 @@ function screenSummary() {
   const { hero, metrics, chart, phases } = summaryParts(state.lastRide);
   return `${hero}${metrics}${chart}${phases}
   <div class="row2 push">
-    <button class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
-    <button class="btn primary" data-act="go" data-arg="${state.summaryFrom === 'history' ? 'history' : 'home'}">${icon('check')}Fertig</button>
+    <button type="button" class="btn" data-act="fit">${icon('download')}FIT-Datei</button>
+    <button type="button" class="btn primary" data-act="go" data-arg="${state.summaryFrom === 'history' ? 'history' : 'home'}">${icon('check')}Fertig</button>
   </div>`;
 }
 
@@ -1138,15 +1139,15 @@ function updateLog() {
 function screenLog() {
   return `
   <div class="topbar">
-    <button class="icon-btn" data-act="go" data-arg="connect" aria-label="Zurück">${icon('chevronLeft')}</button>
-    <span style="font-weight:800;font-size:18px">Bluetooth-Protokoll</span>
+    <button type="button" class="icon-btn" data-act="go" data-arg="connect" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <span class="label" style="font-size:15px">Bluetooth-Protokoll</span>
     <span style="width:44px"></span>
   </div>
   <div class="log-stats" id="log-stats">${logStats()}</div>
   <p class="label" style="font-size:14px;line-height:1.4;margin:0">Tritt gleichmäßig ca. eine Minute und tippe dann auf „Teilen“. Die letzten 80 Zeilen stehen hier, beim Teilen geht das ganze Protokoll mit.</p>
   <pre class="log" id="log-text">${esc(logText().split('\n').slice(-80).join('\n'))}</pre>
   <div class="push">
-    <button class="btn primary cta" data-act="copyLog" style="width:100%">${icon('download')}Protokoll teilen</button>
+    <button type="button" class="btn primary cta" data-act="copyLog" style="width:100%">${icon('download')}Protokoll teilen</button>
   </div>`;
 }
 
@@ -1156,22 +1157,22 @@ function screenVideos() {
   const custom = new Set((store.settings.customVideos || []).map((v) => v.id));
   const row = (v) => `
     <div class="video-item">
-      <button class="video-pick" role="radio" aria-checked="${v.id === sel}" data-act="video" data-arg="${esc(v.id)}">
+      <button type="button" class="video-pick" role="radio" aria-checked="${v.id === sel}" data-act="video" data-arg="${esc(v.id)}">
         <span class="video-thumb">${icon('video')}</span>
         <span style="flex:1;min-width:0;text-align:left"><b style="display:block;font-size:17px">${esc(v.title)}</b>
         <span class="label">${v.minutes ? `${v.minutes} min` : 'eigener Link'}</span></span>
         ${v.id === sel ? icon('check') : ''}
       </button>
-      ${custom.has(v.id) ? `<button class="icon-btn" data-act="removeVideo" data-arg="${esc(v.id)}" aria-label="${esc(v.title)} entfernen">${icon('trash', 'sm')}</button>` : ''}
+      ${custom.has(v.id) ? `<button type="button" class="icon-btn" data-act="removeVideo" data-arg="${esc(v.id)}" aria-label="${esc(v.title)} entfernen">${icon('trash', 'sm')}</button>` : ''}
     </div>`;
   return `
   <div class="topbar">
-    <button class="icon-btn" data-act="go" data-arg="detail" aria-label="Zurück">${icon('chevronLeft')}</button>
+    <button type="button" class="icon-btn" data-act="go" data-arg="detail" aria-label="Zurück">${icon('chevronLeft')}</button>
     <span class="label" style="font-size:15px">Video</span>
     <span style="width:44px"></span>
   </div>
   <h1 style="font-size:44px;line-height:.95;margin:10px 4px 0">Wohin fährst<br>du heute?</h1>
-  <p class="label" style="margin:4px 4px 0;font-size:15px;line-height:1.45">Das Video läuft neben deinen Werten, auf dem iPhone oben darüber. Es ist stumm und läuft so schnell, wie du trittst – in der Pause hält es an.</p>
+  <p class="label" style="margin:4px 4px 0;font-size:15px;line-height:1.45">Das Video läuft neben deinen Werten, auf dem iPhone oben darüber. Es ist stumm und läuft so schnell, wie du trittst. In der Pause hält es an.</p>
   <p class="label video-privacy">${icon('info', 'sm')}Beim Start der Fahrt verbindet sich dein Gerät mit YouTube. Ohne Video bleibt alles auf dem Gerät.</p>
   <form class="card video-add" data-form="addVideo">
     <label for="yt-url" class="label">YouTube-Link einfügen</label>
@@ -1181,7 +1182,7 @@ function screenVideos() {
     </div>
   </form>
   <div role="radiogroup" aria-label="Video wählen" style="display:flex;flex-direction:column;gap:6px">
-    <div class="video-item"><button class="video-pick" role="radio" aria-checked="${!sel}" data-act="video" data-arg="">
+    <div class="video-item"><button type="button" class="video-pick" role="radio" aria-checked="${!sel}" data-act="video" data-arg="">
       <span class="video-thumb none">${icon('videoOff')}</span>
       <span style="flex:1;text-align:left"><b style="display:block;font-size:17px">Ohne Video</b><span class="label">Nur die Werte, groß</span></span>${!sel ? icon('check') : ''}
     </button></div>
