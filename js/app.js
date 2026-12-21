@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=16';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=16';
-import { icon } from './icons.js?v=16';
-import { encodeFit } from './fit.js?v=16';
-import { SUGGESTED_VIDEOS, parseYouTubeId, thumbnail, RideVideo } from './video.js?v=16';
-import { store } from './store.js?v=16';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=22';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=22';
+import { icon } from './icons.js?v=22';
+import { encodeFit } from './fit.js?v=22';
+import { SUGGESTED_VIDEOS, parseYouTubeId, RideVideo } from './video.js?v=22';
+import { store } from './store.js?v=22';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -656,7 +656,7 @@ function screenDetail() {
     </div>
   </div>
   <button class="card video-row" data-act="go" data-arg="videos">
-    ${icon('video')}<span style="flex:1;min-width:0;text-align:left"><span class="label" style="display:block">Video auf dem iPad / im Querformat</span>
+    ${icon('video')}<span style="flex:1;min-width:0;text-align:left"><span class="label" style="display:block">Video neben deinen Werten</span>
     <b class="video-row-title">${esc(selectedVideo()?.title || 'Ohne Video')}</b></span>${icon('chevronRight')}
   </button>
   <div class="card">
@@ -681,7 +681,7 @@ function screenWorkout() {
   }).join('');
   const wide = isWide();
   app.classList.toggle('wide', wide);
-  const vid = wide ? selectedVideo() : null;
+  const vid = selectedVideo();
   const chartCard = `
       <div class="chart-card">
         <div class="chart-head">
@@ -1156,7 +1156,7 @@ function screenVideos() {
   const row = (v) => `
     <div class="video-item">
       <button class="video-pick" role="radio" aria-checked="${v.id === sel}" data-act="video" data-arg="${esc(v.id)}">
-        <span class="video-thumb" style="background-image:url('${thumbnail(v.id)}')"></span>
+        <span class="video-thumb">${icon('video')}</span>
         <span style="flex:1;min-width:0;text-align:left"><b style="display:block;font-size:17px">${esc(v.title)}</b>
         <span class="label">${v.minutes ? `${v.minutes} min` : 'eigener Link'}</span></span>
         ${v.id === sel ? icon('check') : ''}
@@ -1170,7 +1170,8 @@ function screenVideos() {
     <span style="width:44px"></span>
   </div>
   <h1 style="font-size:44px;line-height:.95;margin:10px 4px 0">Wohin fährst<br>du heute?</h1>
-  <p class="label" style="margin:4px 4px 0;font-size:15px;line-height:1.45">Läuft auf dem iPad oder im Querformat neben deinen Werten. Das Video ist stumm und läuft so schnell, wie du trittst – in der Pause hält es an.</p>
+  <p class="label" style="margin:4px 4px 0;font-size:15px;line-height:1.45">Das Video läuft neben deinen Werten, auf dem iPhone oben darüber. Es ist stumm und läuft so schnell, wie du trittst – in der Pause hält es an.</p>
+  <p class="label video-privacy">${icon('info', 'sm')}Beim Start der Fahrt verbindet sich dein Gerät mit YouTube. Ohne Video bleibt alles auf dem Gerät.</p>
   <form class="card video-add" data-form="addVideo">
     <label for="yt-url" class="label">YouTube-Link einfügen</label>
     <div style="display:flex;gap:8px;margin-top:6px">
@@ -1233,7 +1234,7 @@ function mountScreen() {
     if (yt && vid) {
       const note = document.getElementById('w-video-note');
       video = new RideVideo(yt, vid.id, {
-        startSeconds: state.ride.videoTime || 0,
+        startSeconds: state.ride.videoTime || vid.start || 0,
         onStatus: (msg) => { if (note) note.textContent = msg || 'Video folgt der Trittfrequenz'; },
       });
       video.start();
