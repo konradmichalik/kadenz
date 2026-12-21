@@ -13,7 +13,7 @@ Indoor cycling apps tend to steer by power or resistance. kadenz. steers by **ca
 - **Video** (optional): a YouTube ride next to your values on iPad and in landscape, above them on the iPhone. It plays muted, follows your cadence in coarse speed steps (e.g. 0.75× / 1× / 1.25×) and stops when you pause. Four suggested rides, or paste your own link.
 - **Hands-free**: auto-pause when you stop pedalling, phase-change beeps, screen wake lock.
 - **After the ride**: time in zone per phase, ride history screen (`localStorage`, last 100 rides), FIT export for Strava, Garmin Connect or intervals.icu.
-- **Phone and tablet**: portrait phone layout, landscape tablet layout (history as list and detail side by side), installable, offline after the first visit.
+- **Phone and tablet**: portrait phone layout, a two-column ride screen for a phone in landscape, landscape tablet layout (history as list and detail side by side), installable, offline after the first visit.
 - **Demo mode**: simulated bike, no hardware needed.
 
 ## 🔥 Installation

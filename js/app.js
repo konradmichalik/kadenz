@@ -1,9 +1,9 @@
-import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=23';
-import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=23';
-import { icon } from './icons.js?v=23';
-import { encodeFit } from './fit.js?v=23';
-import { SUGGESTED_VIDEOS, parseYouTubeId, RideVideo } from './video.js?v=23';
-import { store } from './store.js?v=23';
+import { FtmsBike, SimulatedBike, bluetoothApi } from './ftms.js?v=24';
+import { PROGRAMS, PHASE_TYPES, FREE_RIDE, findProgram, buildPlan, planSeconds, phaseAt, fmtTime } from './programs.js?v=24';
+import { icon } from './icons.js?v=24';
+import { encodeFit } from './fit.js?v=24';
+import { SUGGESTED_VIDEOS, parseYouTubeId, RideVideo } from './video.js?v=24';
+import { store } from './store.js?v=24';
 
 const app = document.getElementById('app');
 // Release number, taken from the ?v= query index.html loads this file with.
@@ -125,7 +125,9 @@ const FEATURE_LABELS = {
   expendedEnergy: 'Kalorien', heartRate: 'Puls', avgSpeed: 'Tempo', elapsedTime: 'Zeit',
 };
 
-const isWide = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+// Phone in landscape: too low for the tablet layout, too wide for the portrait one.
+const isCompact = () => window.innerWidth > window.innerHeight && window.innerHeight <= 600;
+const isWide = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight && !isCompact();
 
 // Flood: during a ride the whole screen shows the state.
 const FLOOD = { zone: '#c8f53c', slow: '#7db4ff', fast: '#ff9f5a', pause: '#ecede7', idle: '#ecede7' };
@@ -156,7 +158,7 @@ function clearScreen() {
   }
   setFlood(null);
   clearInterval(state.logTimer);
-  app.classList.remove('wide');
+  app.classList.remove('wide', 'compact');
 }
 
 // The chart is stretched non-uniformly, so rounded corners need per-axis radii.
@@ -681,7 +683,9 @@ function screenWorkout() {
     return `<rect data-band="${i}" x="${p.start}" y="${y1.toFixed(1)}" width="${Math.max(1, p.seconds - W * 0.004)}" height="${(y2 - y1).toFixed(1)}" fill="#0b0c0a" opacity="0.15"/>`;
   }).join('');
   const wide = isWide();
+  const compact = isCompact();
   app.classList.toggle('wide', wide);
+  app.classList.toggle('compact', compact);
   const vid = selectedVideo();
   const chartCard = `
       <div class="chart-card">
@@ -698,7 +702,7 @@ function screenWorkout() {
         </div>
       </div>`;
   return `
-  <div class="workout ${wide ? 'wide' : ''} ${vid ? 'video' : ''}">
+  <div class="workout ${wide ? 'wide' : ''} ${compact ? 'compact' : ''} ${vid ? 'video' : ''}">
     ${vid ? `<div class="w-video"><div class="w-video-frame"><div id="w-yt"></div></div>
       <div class="w-video-bar"><span class="w-video-title">${icon('video', 'sm')}${esc(vid.title)}</span><span class="mono" id="w-video-note">Video folgt der Trittfrequenz</span></div>
       ${chartCard}</div>` : ''}
@@ -1357,6 +1361,7 @@ app.addEventListener('change', (e) => {
 window.addEventListener('resize', () => {
   if (state.screen !== 'workout' && state.screen !== 'history') return;
   if (isWide() !== app.classList.contains('wide')) render();
+  else if (state.screen === 'workout' && isCompact() !== app.classList.contains('compact')) render();
 });
 window.addEventListener('beforeunload', (e) => {
   if (state.ride && !state.ride.finished && state.ride.started) { e.preventDefault(); e.returnValue = ''; }
