@@ -5,7 +5,7 @@
 - Python 3 (or any static file server)
 - Chrome or Edge for Web Bluetooth. Other browsers can run the demo mode.
 
-There is no build step, no dependency install and no test suite.
+There is no build step and no dependency install. Unit tests for the pure helpers run with `node --test tests/`.
 
 ## Preparation
 
@@ -24,6 +24,7 @@ Open `http://localhost:8000/?demo` to use the simulated bike. Pairing a real bik
 | `js/app.js` | Screens, ride loop, events |
 | `js/ftms.js` | FTMS parser, real and simulated bike |
 | `js/programs.js` | Phase types, programs, duration and intensity scaling |
+| `tests/` | `node --test` unit tests for video link parsing and speed selection |
 | `js/video.js` | Optional YouTube video during a ride: link parsing, API loading, cadence-coupled speed |
 | `js/fit.js` | FIT encoder |
 | `js/store.js` | Settings, ride history and the samples of the last 5 rides in `localStorage` |

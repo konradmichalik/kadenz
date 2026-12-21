@@ -1,13 +1,12 @@
-// Optional YouTube video during a ride (tablet / landscape only).
+// Optional YouTube video during a ride (above the values on a phone, next to them on iPad / in landscape).
 // The video plays muted and its speed follows the cadence in coarse steps.
 
+// First-person rides with the road in view. `start` skips the intro of the video.
 export const SUGGESTED_VIDEOS = [
-  { id: 'v30uG7yFf4g', title: 'Allgäu · Flüsse und Seen', minutes: 60 },
-  { id: 'AX8sC_kR46M', title: 'Bayern im Herbst', minutes: 60 },
-  { id: 'oyHU84nY3CY', title: 'Heiligenblut · Großglockner', minutes: 60 },
-  { id: 'U94MF1ZF81o', title: 'Dolomiten · Abfahrt Drei Zinnen', minutes: 30 },
-  { id: 'VbesHxGj5SY', title: 'Verdonschlucht', minutes: 60 },
-  { id: 'HbG3xWzEPMo', title: 'Südtirol · Dolomiten', minutes: 90 },
+  { id: 'gJtsTkxZkVs', title: 'Calgary · Glenmore Reservoir im Herbst', minutes: 50 },
+  { id: 'qxrgJTddok8', title: 'Calgary · Innenstadt und Flussweg', minutes: 70, start: 14 },
+  { id: '3J4iYWSTC64', title: 'Mallorca · Sóller und Ostküste', minutes: 50 },
+  { id: 'U94MF1ZF81o', title: 'Dolomiten · Abfahrt Drei Zinnen', minutes: 30, start: 36 },
 ];
 
 const ID = /^[A-Za-z0-9_-]{11}$/;
@@ -28,8 +27,6 @@ export function parseYouTubeId(input) {
   }
   return id && ID.test(id) ? id : null;
 }
-
-export const thumbnail = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 
 let apiPromise = null;
 /** Loads the YouTube IFrame API once. Rejects after 12 s (offline, blocked). */
@@ -96,7 +93,7 @@ export class RideVideo {
         width: '100%',
         height: '100%',
         playerVars: {
-          playsinline: 1, mute: 1, rel: 0, controls: 1, start: Math.floor(this.startSeconds),
+          playsinline: 1, mute: 1, rel: 0, controls: 0, start: Math.floor(this.startSeconds),
           origin: location.origin,
         },
         events: {
