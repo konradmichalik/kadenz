@@ -419,7 +419,7 @@ body.flood .video-row { background: rgba(11, 12, 10, 0.07); }
 body.flood .video-row:focus-visible { outline-color: var(--dark); }
 
 /* video above the values on narrow screens (iPhone portrait) */
-@media not all and (min-width: 900px) and (orientation: landscape) {
+@media (orientation: portrait), (max-width: 899px) and (min-height: 601px) {
   .workout.video > * { order: 2; }
   .workout.video > .w-top { order: 0; }
   .workout.video > .w-video { display: contents; }
@@ -436,7 +436,39 @@ body.flood .video-row:focus-visible { outline-color: var(--dark); }
   .workout.video .w-video-title { max-width: 100%; }
 }
 @media (max-height: 780px) {
-  .workout.video:not(.wide) .w-video .chart-card { display: none; }
+  .workout.video:not(.wide):not(.compact) .w-video .chart-card { display: none; }
+}
+
+/* phone in landscape: two columns so that everything, Pause included, stays on one screen */
+@media (orientation: landscape) and (max-height: 600px) {
+  #app.compact { max-width: none; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .workout.compact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); gap: 8px 16px; }
+  .workout.compact .w-top { grid-column: 1 / -1; }
+  .workout.compact .w-hero { grid-row: 2; justify-content: center; padding: 10px 16px; border-radius: 24px; }
+  .workout.compact .w-rpm { font-size: clamp(88px, 36vh, 150px); }
+  .workout.compact .w-state { margin: 6px 0 8px !important; font-size: 18px; }
+  .workout.compact .w-side { grid-row: 2; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 0; }
+  .workout.compact .chart { height: 56px; }
+  .workout.compact .chart-wrap { margin-top: 6px; }
+  .workout.compact .metrics b { font-size: 22px; }
+  .workout.compact .btn { height: 48px; }
+  .workout.compact.video { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "top top" "video hero" "video side"; }
+  .workout.compact.video .w-top { grid-area: top; }
+  .workout.compact.video .w-hero { grid-area: hero; grid-row: auto; padding: 0 4px; }
+  .workout.compact.video .w-side { grid-area: side; grid-row: auto; }
+  .workout.compact.video .w-rpm { font-size: clamp(64px, 22vh, 96px); }
+  .workout.compact.video .w-video { grid-area: video; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .workout.compact.video .w-video-frame { max-height: none; border-radius: 16px; }
+  .workout.compact.video .w-video .chart-card { display: none; }
+  .workout.compact.video .ticks { display: none; }
+  .workout.compact.video .w-video-bar { flex-direction: column; align-items: flex-start; gap: 0; }
+  .workout.compact.video .w-video-title { max-width: 100%; }
+}
+@media (orientation: landscape) and (max-height: 400px) {
+  .workout.compact .btn { height: 44px; }
+  .workout.compact .metrics b { font-size: 20px; }
+  .workout.compact .w-state { margin: 4px 0 6px !important; font-size: 16px; }
+  .workout.compact.video .w-rpm { font-size: clamp(48px, 16vh, 72px); }
 }
 .video-privacy { margin: 0 4px; display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
 .video-privacy .icon { flex-shrink: 0; margin-top: 1px; }
